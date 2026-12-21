@@ -1,21 +1,93 @@
 @import "tailwindcss";
 
+/* Cormorant Garamond (SIL OFL 1.1, se fonts/OFL-CormorantGaramond.txt).
+   Filerna paketeras av Vite – inga externa anrop. */
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("./fonts/cg-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("./fonts/cg-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("./fonts/cg-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("./fonts/cg-500-italic.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+}
+
 @theme {
-  --color-cream: #faf7f2;
-  --color-tomato: #c8442e;
-  --color-tomato-dark: #a8361f;
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Palett */
+  --color-ink: #171715;       /* huvudbakgrund */
+  --color-panel: #24231f;     /* kort och paneler */
+  --color-panel-raised: #2c2b26;
+  --color-line: #3a3832;      /* tunna ramar */
+  --color-cream: #f1ede4;     /* primär text */
+  --color-muted: #aaa397;     /* sekundär text */
+  --color-brass: #b69a70;     /* accent */
+  --color-brass-light: #c9b08a;
+  --color-olive: #626653;     /* diskret accent */
+
+  /* Typografi */
+  --font-serif: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+  --radius-card: 1.25rem;
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-ink);
 }
 
 body {
   margin: 0;
-  background: var(--color-cream);
-  color: var(--color-stone-900);
+  background: var(--color-ink);
+  color: var(--color-cream);
   font-family: var(--font-sans);
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-brass) 35%, transparent);
+  color: var(--color-cream);
+}
+
+/* Synlig men diskret fokusmarkering för tangentbord (i base-lagret så att
+   komponenter som har egen fokusstil, t.ex. textfält, kan ersätta den). */
+@layer base {
+  :focus-visible {
+    outline: 1.5px solid var(--color-brass);
+    outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

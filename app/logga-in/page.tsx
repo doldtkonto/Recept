@@ -12,40 +12,44 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const error = fel ? (messages[fel] ?? "Något gick fel. Försök igen.") : null;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-5">
-      <form action="/api/auth/login" method="post" className="w-full max-w-sm rounded-3xl bg-white p-8 shadow-sm ring-1 ring-stone-200">
-        <h1 className="font-serif text-3xl text-stone-900">Min kokbok</h1>
-        <p className="mt-1 text-stone-500">Logga in för att fortsätta.</p>
+    <main className="flex min-h-dvh items-center justify-center px-5 py-12">
+      <div className="w-full max-w-sm">
+        <div className="text-center">
+          <h1 className="font-serif text-5xl font-medium tracking-wide text-cream">Min kokbok</h1>
+          <div className="mx-auto mt-5 h-px w-12 bg-brass/70" />
+        </div>
 
-        <label htmlFor="password" className="mt-8 block text-sm font-medium text-stone-700">
-          Lösenord
-        </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          autoFocus
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "login-error" : undefined}
-          className="mt-2 block w-full rounded-xl border border-stone-300 bg-stone-50 px-4 py-3 text-base text-stone-900 outline-none focus:border-tomato focus:ring-2 focus:ring-tomato/20"
-        />
-        {next ? <input type="hidden" name="next" value={next} /> : null}
+        <form action="/api/auth/login" method="post" className="mt-10 rounded-[var(--radius-card)] border border-line/80 bg-panel p-7 sm:p-8">
+          <label htmlFor="password" className="block text-[0.75rem] uppercase tracking-[0.18em] text-muted">
+            Lösenord
+          </label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            autoFocus
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "login-error" : undefined}
+            className="mt-3 block w-full rounded-xl border border-line bg-ink px-4 py-3.5 text-base text-cream outline-none transition-colors placeholder:text-muted/50 focus:border-brass/80"
+          />
+          {next ? <input type="hidden" name="next" value={next} /> : null}
 
-        {error ? (
-          <p id="login-error" role="alert" className="mt-3 text-sm text-tomato">
-            {error}
-          </p>
-        ) : null}
+          {error ? (
+            <p id="login-error" role="alert" className="mt-3 text-sm text-brass-light">
+              {error}
+            </p>
+          ) : null}
 
-        <button
-          type="submit"
-          className="mt-6 w-full rounded-xl bg-tomato px-4 py-3 text-base font-semibold text-white transition hover:bg-tomato-dark active:scale-[0.99]"
-        >
-          Logga in
-        </button>
-      </form>
+          <button
+            type="submit"
+            className="mt-6 w-full rounded-xl bg-brass px-4 py-3.5 text-[0.8rem] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:bg-brass-light"
+          >
+            Logga in
+          </button>
+        </form>
+      </div>
     </main>
   );
 }

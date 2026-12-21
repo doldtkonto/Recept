@@ -19,6 +19,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitejs/plugin-rsc": "^0.5.41",
+    "playwright": "^1.66.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
@@ -36,6 +37,7 @@
     "db:migrate": "wrangler d1 migrations apply kokbok-db --local",
     "import": "node scripts/import.ts",
     "test": "vitest run",
-    "set-password": "node scripts/set-password.ts"
+    "set-password": "node scripts/set-password.ts",
+    "screenshots": "node scripts/screenshots.ts"
   }
 }
