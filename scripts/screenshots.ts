@@ -42,6 +42,8 @@ try {
       await page.evaluate(() => document.fonts.ready);
       const file = `screenshots/${vp.name}${path === "/" ? "-start" : path.replace(/[/?=&]+/g, "-")}.png`;
       await page.screenshot({ path: file, fullPage: true });
+      // Det man ser utan att scrolla (fasta element som flikraden hamnar rätt här).
+      await page.screenshot({ path: file.replace(/\.png$/, "-skarm.png") });
       console.log(`${res?.status()} ${file}`);
     }
     await context.close();
