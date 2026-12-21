@@ -223,7 +223,8 @@ följ vinexts uppdateringar.
 ## Del 4 – Driftsättning (förberedd, inte genomförd)
 
 Varje steg mot Cloudflare görs först efter uttryckligt beslut.
-Steg 1–2 är utförda (se nedan); övriga steg är inte utförda.
+Steg 1–5 är utförda (se nedan). Kokboken körs på
+**https://kokbok.doldakonton.workers.dev**. Steg 6–7 är inte utförda.
 
 ### 1. Logga in hos Cloudflare ✅ utfört
 
@@ -254,13 +255,17 @@ npx wrangler kv namespace create kokbok-bilder
 id:t i `wrangler.jsonc`. Kontot har även andra databaser och KV-namnrymder som
 inte hör till kokboken – rör inte dem.
 
-### 3. Skapa tabellerna i produktion
+### 3. Skapa tabellerna i produktion ✅ utfört
 
 ```bash
 npx wrangler d1 migrations apply kokbok-db --remote
 ```
 
-### 4. Lösenord och sessionshemlighet
+### 4. Lösenord och sessionshemlighet ✅ utfört
+
+Produktion använder samma lösenord som du satt lokalt. Byt lösenord genom att
+köra `npm run set-password` och sedan skicka den nya hashen med
+`npx wrangler secret put PASSWORD_HASH`.
 
 ```bash
 npx wrangler secret put PASSWORD_HASH --name kokbok
@@ -273,7 +278,7 @@ npx wrangler secret put SESSION_SECRET --name kokbok
 - `SESSION_SECRET`: ett nytt slumpvärde, t.ex. från `openssl rand -base64 32`.
   Använd inte samma som lokalt.
 
-### 5. Deploya
+### 5. Deploya ✅ utfört
 
 ```bash
 npm run deploy
