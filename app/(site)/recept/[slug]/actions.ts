@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { deleteImage } from "@/lib/image-store";
 import { scaleQuantity } from "@/lib/quantity";
 import { parseRequestKey } from "@/lib/idempotency";
+import { requireSession } from "@/lib/require-session";
 import { addShoppingItemsOnce } from "@/lib/shopping-db";
 
 function refresh(slug: string) {
@@ -14,6 +15,8 @@ function refresh(slug: string) {
 }
 
 export async function deleteRecipe(slug: string): Promise<void> {
+  await requireSession();
+  if (typeof slug !== "string" || slug.length > 300) return;
   const row = await env.DB.prepare(`SELECT image_key FROM recipes WHERE slug = ?`).bind(slug).first<{ image_key: string | null }>();
   if (row) {
     // Ingredienser, steg och kategorikopplingar tas bort automatiskt (ON DELETE CASCADE).
@@ -34,6 +37,7 @@ export async function addToShoppingList(
   ingredientIds: number[] | null,
   requestKey: unknown,
 ): Promise<{ added: number; error?: string }> {
+  await requireSession();
   const key = parseRequestKey(requestKey);
   if (
     !key ||

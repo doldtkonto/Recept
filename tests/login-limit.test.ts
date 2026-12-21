@@ -82,7 +82,7 @@ describe("inloggningsgräns", () => {
     expect(count()).toBe(0);
   });
 
-  it("räknar per adress, ingen global gräns", async () => {
+  it("räknar per adress (under det globala taket)", async () => {
     const { db } = testDb();
     for (let i = 0; i < 3; i++) await reserveLoginAttempt(db, "ip-a");
     expect(await reserveLoginAttempt(db, "ip-a")).toBeNull();

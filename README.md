@@ -182,19 +182,38 @@ proxy.ts               kräver inloggning för hela webbplatsen
 ### Databas
 
 Tabeller: `recipes`, `categories`, `recipe_categories`, `ingredients`, `steps`,
-`shopping_items`, `login_attempts`, `shopping_requests`. Migreringar i `migrations/` (0001 grundschema,
+`shopping_items`, `login_attempts`, `shopping_requests`, `sessions`. Migreringar i `migrations/` (0001 grundschema,
 0002 svårighetsgrad, 0003 tar bort kolumner som inte längre används,
-0004 misslyckade inloggningsförsök, 0005 engångsnycklar för tillägg i inköpslistan).
+0004 misslyckade inloggningsförsök, 0005 engångsnycklar för tillägg i inköpslistan,
+0006 återkallbara sessioner).
 
 ### Säkerhet
 
 - Lösenordet lagras bara som PBKDF2-hash (`PASSWORD_HASH`). Inloggningen sparas
-  i en signerad cookie (`HttpOnly`, `SameSite=Lax`, `Secure` över https) som
+  i en signerad cookie (`__Host-`, `HttpOnly`, `SameSite=Lax`, `Secure`) som
   gäller i 2 timmar.
-- Alla sidor och API:er kräver inloggning (`proxy.ts`).
+- Sessioner på servern (`lib/session.ts`, migration 0006): cookien gäller bara om
+  signaturen stämmer, den inte gått ut, den är bunden till nuvarande lösenord och
+  sessionen finns i tabellen `sessions` (bara som SHA-256). **Logga ut** avslutar
+  sessionen på servern – en kopierad cookie slutar gälla direkt. **Byte av
+  lösenord** eller `SESSION_SECRET` loggar ut alla enheter.
+- Inloggning krävs i två lager: `proxy.ts` för alla sidor och API:er, och
+  `requireSession()` (`lib/require-session.ts`) först i **varje** serverfunktion
+  samt `hasSession()` i bildvägen. Serverfunktioner kan nämligen anropas via vilken
+  sökväg som helst, även `/logga-in`. `tests/server-actions-auth.test.ts` går igenom
+  hela kodbasen och misslyckas om någon serverfunktion saknar kontrollen.
+- All indata till serverfunktioner valideras på servern (typer, id:n, längder);
+  kontroller i webbläsaren räknas aldrig som skydd.
+- Inloggning och utloggning nekas från andra sajter (Origin-kontroll, CSRF).
+  Adressen man skickas till efter inloggningen (`next`) måste vara en sökväg på
+  samma sajt; kontrolltecken och snedstreckstrick nekas.
 - Skydd mot lösenordsgissning (`lib/login-limit.ts`): högst 3 misslyckade
   försök per IP-adress (IPv6: per /64-nät) under rullande 10 minuter. Lyckade
-  inloggningar räknas inte. IP-adressen sparas bara som HMAC-hash med
+  inloggningar räknas inte. Dessutom högst 100 misslyckade försök per 10 minuter
+  från alla adresser tillsammans (mot gissning från botnät; kan tillfälligt spärra
+  inloggningen vid ett stort angrepp, men aldrig ge åtkomst). Cloudflares
+  anropsbegränsning (`ratelimits` i `wrangler.jsonc`) stoppar dessutom flöden per IP
+  innan databasen används. IP-adressen sparas bara som HMAC-hash med
   `SESSION_SECRET`. Lokalt delar alla försök samma adress; spärrar du dig själv
   under utveckling, töm med
   `npx wrangler d1 execute kokbok-db --local --command "DELETE FROM login_attempts"`.
@@ -214,7 +233,11 @@ Tabeller: `recipes`, `categories`, `recipe_categories`, `ingredients`, `steps`,
   samma svar som första gången. Samma nyckel med annat innehåll nekas. Nycklar
   äldre än 24 timmar rensas automatiskt vid nästa tillägg.
 - Bilder: filtypen kontrolleras från filens innehåll (JPEG/PNG/WebP, max 8 MB)
-  och serveras med strikta rubriker.
+  och serveras med strikta rubriker. Bara nycklar i serverns eget format kan
+  hämtas (`isImageKey` i `lib/image.ts`).
+- Säkerhetstest mot en lokal körning av produktionsbygget:
+  `npm run security-check` (instruktioner i `scripts/security-check.ts`; vägrar
+  köras mot annat än localhost).
 
 ### Testdata
 
@@ -311,12 +334,14 @@ Bygger och laddar upp. Webbplatsen nås först på `https://kokbok.<konto>.worke
 Domänen måste vara en aktiv zon i Cloudflare. I Cloudflare-panelen:
 **Workers & Pages → kokbok → Settings → Domains & Routes → Add → Custom Domain**.
 
-### 7. Skydd mot lösenordsgissning
+### 7. Skydd mot lösenordsgissning och nästa deploy
 
 Gränsen på 3 misslyckade försök per 10 minuter finns i koden och använder
 tabellen `login_attempts` (migration 0004). Engångsnycklarna använder tabellen
-`shopping_requests` (migration 0005). **Kör migrationerna mot produktionen
-före deployen**, annars misslyckas varje inloggning och varje tillägg i inköpslistan:
+`shopping_requests` (migration 0005) och sessionerna tabellen `sessions`
+(migration 0006). **Kör migrationerna mot produktionen före deployen**, annars
+misslyckas varje inloggning och varje tillägg i inköpslistan. Efter deployen
+behöver alla enheter logga in en gång till (gamla cookies har ett äldre format):
 
 ```bash
 npx wrangler d1 migrations apply kokbok-db --remote
@@ -338,6 +363,16 @@ räknas mot gratisplanens 100 000 anrop per dygn: skapa en regel för begränsni
 Gratisplanen tillåter en sådan regel, bara sökväg som villkor, räkning per IP
 och perioden 10 sekunder. Inloggningen skickas alltid som POST till
 `/api/auth/login`, så regeln påverkar inget annat.
+
+**Obs:** zonens regler gäller bara `recept.skyddas.se`, inte
+`kokbok.doldakonton.workers.dev`. Så länge workers.dev är påslaget
+(`"workers_dev": true`) kan regeln kringgås via den adressen. Rekommendation:
+sätt `"workers_dev": false` när den egna domänen används fullt ut.
+
+Anropsbegränsningen i Workern (`ratelimits` i `wrangler.jsonc`, namnrymderna
+`1001` och `1002`) följer med vid nästa deploy och gäller båda adresserna. Den
+kräver ingen inställning i panelen, men namnrymds-id:na får inte krocka med
+andra Workers i kontot.
 
 ### 8. Säkerhetskopior
 

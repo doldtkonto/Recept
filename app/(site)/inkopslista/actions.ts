@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { parseRequestKey } from "@/lib/idempotency";
 import { parseShoppingInput } from "@/lib/parse-item";
 import { parseSeen } from "@/lib/shopping";
+import { requireSession } from "@/lib/require-session";
 import { addShoppingItemsOnce, deleteIfUnchanged, setCheckedIfUnchanged } from "@/lib/shopping-db";
 
 // Alla ändringar skickar med varorna så som de visades på skärmen (id + mängd).
@@ -22,6 +23,7 @@ const CHANGED ="Varan har ändrats på en annan enhet. Listan är uppdaterad –
  * requestKey: klientens engångsnyckel – ett omskickat anrop lägger aldrig till varan igen.
  */
 export async function addOwnItem(text: string, requestKey: unknown): Promise<{ error?: string }> {
+  await requireSession();
   const key = parseRequestKey(requestKey);
   if (!key || typeof text !== "string") return INVALID;
   const parsed = parseShoppingInput(text);
@@ -33,6 +35,7 @@ export async function addOwnItem(text: string, requestKey: unknown): Promise<{ e
 }
 
 export async function setItemChecked(seen: unknown, checked: boolean): Promise<ListResult> {
+  await requireSession();
   const items = parseSeen([seen]);
   if (!items || typeof checked !== "boolean") return INVALID;
   const result = await setCheckedIfUnchanged(items[0], checked);
@@ -42,6 +45,7 @@ export async function setItemChecked(seen: unknown, checked: boolean): Promise<L
 }
 
 export async function deleteItem(seen: unknown): Promise<ListResult> {
+  await requireSession();
   const items = parseSeen([seen]);
   if (!items) return INVALID;
   const { kept } = await deleteIfUnchanged(items);
@@ -51,6 +55,7 @@ export async function deleteItem(seen: unknown): Promise<ListResult> {
 
 /** Rensar de avbockade varor som visades. */
 export async function clearChecked(seen: unknown): Promise<ListResult> {
+  await requireSession();
   const items = parseSeen(seen);
   if (!items) return INVALID;
   const { kept } = await deleteIfUnchanged(items, true);
@@ -60,6 +65,7 @@ export async function clearChecked(seen: unknown): Promise<ListResult> {
 
 /** Tömmer listan på de varor som visades. Varor som lagts till från en annan enhet under tiden behålls. */
 export async function clearAll(seen: unknown): Promise<ListResult> {
+  await requireSession();
   const items = parseSeen(seen);
   if (!items) return INVALID;
   const { kept } = await deleteIfUnchanged(items);

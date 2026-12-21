@@ -2,12 +2,14 @@
 //
 //   npm run screenshots -- / /inkopslista /logga-in
 //
-// Kräver att utvecklingsservern körs (npm run dev). Loggar in genom att signera en
-// sessionscookie med SESSION_SECRET från .dev.vars – lösenordet behövs inte.
+// Kräver att utvecklingsservern körs (npm run dev). Loggar in genom att skapa en session i den
+// LOKALA databasen och signera cookien med SESSION_SECRET och PASSWORD_HASH från .dev.vars –
+// lösenordet behövs inte. Sessionen tas bort igen när skriptet är klart.
 // Bilderna sparas i screenshots/ (ignoreras av git).
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { SESSION_COOKIE, createSessionToken } from "../lib/auth.ts";
+import { SESSION_COOKIE, createSessionToken, passwordBinding, sessionIdHash } from "../lib/auth.ts";
 
 const base = process.env.BASE_URL ?? "http://localhost:5173";
 const paths = process.argv.slice(2).filter((a) => a.startsWith("/"));
@@ -19,9 +21,15 @@ const viewports = [
   { name: "dator", width: 1440, height: 900, isMobile: false, deviceScaleFactor: 1 },
 ];
 
-const secret = readFileSync(".dev.vars", "utf8").match(/^SESSION_SECRET='?([^'\n]+)'?/m)?.[1];
-if (!secret) throw new Error("SESSION_SECRET saknas i .dev.vars (kör npm run set-password)");
-const token = await createSessionToken(secret);
+const devVars = readFileSync(".dev.vars", "utf8");
+const secret = devVars.match(/^SESSION_SECRET='?([^'\n]+)'?/m)?.[1];
+const passwordHash = devVars.match(/^PASSWORD_HASH='?([^'\n]+)'?/m)?.[1];
+if (!secret || !passwordHash) throw new Error("SESSION_SECRET eller PASSWORD_HASH saknas i .dev.vars (kör npm run set-password)");
+const { token, sessionId, expires } = await createSessionToken(secret, await passwordBinding(passwordHash));
+const idHash = await sessionIdHash(sessionId); // hex – säkert att lägga i SQL-texten
+// Endast --local: rör aldrig produktionsdatabasen.
+const d1 = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "kokbok-db", "--local", "--command", sql], { stdio: "ignore" });
+d1(`INSERT INTO sessions (id_hash, created_at, expires_at) VALUES ('${idHash}', ${Math.floor(Date.now() / 1000)}, ${expires})`);
 
 mkdirSync("screenshots", { recursive: true });
 const browser = await chromium.launch();
@@ -35,7 +43,7 @@ try {
       locale: "sv-SE",
       colorScheme: "dark",
     });
-    await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base, secure: true }]);
+    await context.addCookies([{ name: SESSION_COOKIE, value: token, domain: new URL(base).hostname, path: "/", secure: true, sameSite: "Lax" }]);
     const page = await context.newPage();
     for (const path of paths) {
       const res = await page.goto(base + path, { waitUntil: "networkidle" });
@@ -50,4 +58,5 @@ try {
   }
 } finally {
   await browser.close();
+  d1(`DELETE FROM sessions WHERE id_hash = '${idHash}'`);
 }

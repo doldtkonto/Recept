@@ -34,3 +34,12 @@ export async function imageKeyFor(slug: string, image: CheckedImage): Promise<st
   const hash = [...digest.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `recipes/${slug}-${hash}.${image.ext}`;
 }
+
+/**
+ * Bildnycklar skapas bara av servern (imageKeyFor) och importen (scripts/import.ts):
+ * "recipes/<slug>-<12 hex>.<jpg|jpeg|png|webp>". Allt annat avvisas innan bildlagringen läses,
+ * så att inga andra nycklar (eller sökvägstrick som "..") kan nås via /bilder/.
+ */
+export function isImageKey(key: string): boolean {
+  return /^recipes\/[a-z0-9-]{1,200}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$/.test(key);
+}

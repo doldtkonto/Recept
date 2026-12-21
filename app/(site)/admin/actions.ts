@@ -7,11 +7,18 @@ import { checkImage, imageKeyFor } from "@/lib/image";
 import { deleteImage, putImage } from "@/lib/image-store";
 import { recipeSchema, slugify } from "@/lib/recipe";
 import { buildRecipeWrites, uniqueSlug } from "@/lib/recipe-write";
+import { requireSession } from "@/lib/require-session";
+
+// Alla funktioner här kan anropas direkt av vem som helst som känner till deras id.
+// Därför: inloggningskontroll först, och all indata valideras på servern (typen i
+// TypeScript-signaturen är ingen garanti – klienten kan skicka vad som helst).
 
 export type SaveResult = { message: string; fieldErrors: Record<string, string> };
 
 const CONFLICT_MESSAGE =
   "Receptet har ändrats på en annan enhet sedan du öppnade formuläret, så inget sparades. Dina ändringar finns kvar här – kopiera det du vill behålla och ladda sedan om sidan.";
+
+const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
 function revalidateAll(slug?: string) {
   revalidatePath("/");
@@ -29,9 +36,11 @@ function revalidateAll(slug?: string) {
  *   version      receptets updated_at när formuläret öppnades (krävs vid redigering)
  */
 export async function saveRecipe(formData: FormData): Promise<SaveResult> {
+  await requireSession();
+  if (!(formData instanceof FormData)) return { message: "Ogiltig förfrågan. Ladda om sidan.", fieldErrors: {} };
   const idValue = formData.get("id");
   const id = idValue ? Number(idValue) : null;
-  if (id !== null && !Number.isInteger(id)) return { message: "Ogiltigt recept.", fieldErrors: {} };
+  if (id !== null && !isId(id)) return { message: "Ogiltigt recept.", fieldErrors: {} };
 
   let raw: unknown;
   try {
@@ -118,6 +127,8 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
 }
 
 export async function deleteRecipeFromAdmin(id: number): Promise<void> {
+  await requireSession();
+  if (!isId(id)) return;
   const row = await env.DB.prepare(`SELECT slug, image_key FROM recipes WHERE id = ?`).bind(id).first<{ slug: string; image_key: string | null }>();
   if (row) {
     await env.DB.prepare(`DELETE FROM recipes WHERE id = ?`).bind(id).run();
@@ -130,6 +141,8 @@ export async function deleteRecipeFromAdmin(id: number): Promise<void> {
 
 export type CategoryResult = { error?: string };
 
+const INVALID: CategoryResult = { error: "Ogiltig förfrågan. Ladda om sidan." };
+
 function categoryName(input: unknown): { name: string; slug: string } | { error: string } {
   const name = String(input ?? "").trim().replace(/\s+/g, " ");
   if (!name) return { error: "Skriv ett namn." };
@@ -140,6 +153,8 @@ function categoryName(input: unknown): { name: string; slug: string } | { error:
 }
 
 export async function createCategory(input: string): Promise<CategoryResult> {
+  await requireSession();
+  if (typeof input !== "string") return INVALID;
   const c = categoryName(input);
   if ("error" in c) return c;
   const exists = await env.DB.prepare(`SELECT 1 FROM categories WHERE slug = ?`).bind(c.slug).first();
@@ -150,6 +165,8 @@ export async function createCategory(input: string): Promise<CategoryResult> {
 }
 
 export async function renameCategory(id: number, input: string): Promise<CategoryResult> {
+  await requireSession();
+  if (!isId(id) || typeof input !== "string") return INVALID;
   const c = categoryName(input);
   if ("error" in c) return c;
   const clash = await env.DB.prepare(`SELECT id FROM categories WHERE slug = ? AND id != ?`).bind(c.slug, id).first();
@@ -162,6 +179,8 @@ export async function renameCategory(id: number, input: string): Promise<Categor
 
 /** Tar bort kategorin. Recepten finns kvar men tappar kategorin (ON DELETE CASCADE på kopplingen). */
 export async function deleteCategory(id: number): Promise<CategoryResult> {
+  await requireSession();
+  if (!isId(id)) return INVALID;
   await env.DB.prepare(`DELETE FROM categories WHERE id = ?`).bind(id).run();
   revalidateAll();
   return {};

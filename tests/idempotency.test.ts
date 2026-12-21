@@ -179,7 +179,7 @@ describe("engångsnycklar: validering", () => {
   });
 });
 
-describe("migration 0004 och 0005 tillsammans", () => {
+describe("migrationer 0004–0006 tillsammans", () => {
   it("gäller en befintlig databas (0001–0003 med data) utan att ändra befintliga data", () => {
     const old = new DatabaseSync(":memory:");
     old.exec("PRAGMA foreign_keys = ON");
@@ -199,7 +199,16 @@ describe("migration 0004 och 0005 tillsammans", () => {
     const tablesAfter = old.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
     expect(tablesAfter).toEqual(expect.arrayContaining(tablesBefore));
     const added = (tablesAfter as { name: string }[]).map((t) => t.name).filter((n) => !(tablesBefore as { name: string }[]).some((t) => t.name === n));
-    expect(added.sort()).toEqual(["idx_login_attempts_ip_time", "idx_shopping_requests_created", "login_attempts", "shopping_requests", "sqlite_autoindex_shopping_requests_1"]); // autoindex: primärnyckeln (TEXT)
+    expect(added.sort()).toEqual([
+      "idx_login_attempts_ip_time",
+      "idx_sessions_expires",
+      "idx_shopping_requests_created",
+      "login_attempts",
+      "sessions",
+      "shopping_requests",
+      "sqlite_autoindex_sessions_1",
+      "sqlite_autoindex_shopping_requests_1",
+    ]); // autoindex: primärnyckeln (TEXT)
   });
 
   it("0004 och 0005 är oberoende och fungerar i båda ordningarna", () => {

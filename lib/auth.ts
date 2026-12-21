@@ -61,30 +61,100 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-/** Skapar en signerad sessionstoken som går ut efter SESSION_SECONDS. */
-export async function createSessionToken(secret: string, now = Date.now()): Promise<string> {
-  const expires = Math.floor(now / 1000) + SESSION_SECONDS;
-  const payload = `v1.${expires}`;
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(payload)));
-  return `${expires}.${toBase64Url(sig)}`;
+// ---- Sessionstoken ----
+// Format: "<utgångstid>.<sessions-id>.<HMAC-signatur>".
+//  - Signaturen (SESSION_SECRET) gör att förfalskade eller förlängda tokens avvisas utan databasfråga.
+//  - Sessions-id:t (128 bitar slump) måste dessutom finnas i tabellen sessions (lib/session.ts),
+//    så att en session kan avslutas på servern (utloggning) – en stulen cookie slutar då gälla.
+//  - Signaturen täcker även ett fingeravtryck av PASSWORD_HASH ("binding"): byts lösenordet
+//    blir alla befintliga sessioner ogiltiga, på alla enheter.
+
+export type SessionToken = { token: string; sessionId: string; expires: number };
+
+const SESSION_ID = /^[A-Za-z0-9_-]{22}$/; // 16 byte i base64url
+
+function sessionPayload(expires: number, sessionId: string, binding: string): Uint8Array<ArrayBuffer> {
+  return encoder.encode(`v2.${expires}.${sessionId}.${binding}`);
 }
 
-export async function verifySessionToken(token: string | undefined, secret: string, now = Date.now()): Promise<boolean> {
-  if (!token) return false;
-  const [exp, sig] = token.split(".");
+/** Skapar en ny, signerad sessionstoken som går ut efter SESSION_SECONDS. */
+export async function createSessionToken(secret: string, binding: string, now = Date.now()): Promise<SessionToken> {
+  const expires = Math.floor(now / 1000) + SESSION_SECONDS;
+  const sessionId = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), sessionPayload(expires, sessionId, binding)));
+  return { token: `${expires}.${sessionId}.${toBase64Url(sig)}`, sessionId, expires };
+}
+
+/**
+ * Kontrollerar signatur och utgångstid. Returnerar sessions-id:t, eller null.
+ * Obs: avgör inte ensam om sessionen gäller – den måste också finnas i databasen (lib/session.ts).
+ */
+export async function verifySessionToken(
+  token: string | undefined,
+  secret: string,
+  binding: string,
+  now = Date.now(),
+): Promise<string | null> {
+  if (!token || token.length > 200) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [exp, sessionId, sig] = parts;
   const expires = Number(exp);
-  if (!Number.isInteger(expires) || !sig || expires <= Math.floor(now / 1000)) return false;
+  if (!/^\d{1,12}$/.test(exp) || !SESSION_ID.test(sessionId) || !sig || expires <= Math.floor(now / 1000)) return null;
   try {
-    return await crypto.subtle.verify("HMAC", await hmacKey(secret), fromBase64Url(sig), encoder.encode(`v1.${expires}`));
+    const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), fromBase64Url(sig), sessionPayload(expires, sessionId, binding));
+    return ok ? sessionId : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-/** Tillåt bara interna sökvägar efter inloggning (skyddar mot "öppen omdirigering"). */
+/** Fingeravtryck av lösenordshashen, för att binda sessioner till nuvarande lösenord. */
+export async function passwordBinding(passwordHash: string): Promise<string> {
+  return toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(`session-binding:v1:${passwordHash}`))));
+}
+
+/** Sessions-id lagras bara som SHA-256 i databasen, så att en läckt databas inte ger giltiga sessioner. */
+export async function sessionIdHash(sessionId: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(`session-id:v1:${sessionId}`)));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Tillåt bara interna sökvägar efter inloggning (skyddar mot "öppen omdirigering").
+ * URL-tolken stryker tabbar och radbrytningar ("/\t/evil.example" blir "//evil.example"),
+ * så kontrolltecken och omvända snedstreck nekas helt, och resultatet tolkas som en riktig
+ * URL som måste ha samma ursprung.
+ */
 export function safeNextPath(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  return next;
+  if (typeof next !== "string" || next.length > 2000) return "/";
+  // eslint-disable-next-line no-control-regex
+  if (!next.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(next)) return "/";
+  const origin = "https://kokbok.invalid";
+  let url: URL;
+  try {
+    url = new URL(next, origin);
+  } catch {
+    return "/";
+  }
+  if (url.origin !== origin) return "/";
+  const path = url.pathname + url.search + url.hash;
+  return path.startsWith("//") ? "/" : path;
+}
+
+/**
+ * Skydd mot CSRF för formulär som postas direkt till route handlers (inloggning, utloggning).
+ * Webbläsare skickar alltid Origin vid POST; finns den måste den vara samma värd som förfrågan.
+ */
+export function isSameOriginPost(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (origin === null) return true; // t.ex. curl – ingen webbläsare att lura
+  if (origin === "null") return false;
+  try {
+    return new URL(origin).host === new URL(request.url).host;
+  } catch {
+    return false;
+  }
 }
 
 /** Cookie-attribut. Alltid Secure (krävs av __Host-; webbläsare godtar det även på http://localhost). */

@@ -1,5 +1,6 @@
 // Skydd mot lösenordsgissning: högst LOGIN_MAX_FAILURES misslyckade försök per IP-adress
-// under ett rullande fönster på LOGIN_WINDOW_MS. Bara misslyckade försök räknas.
+// under ett rullande fönster på LOGIN_WINDOW_MS, och högst LOGIN_GLOBAL_MAX_FAILURES från alla
+// adresser tillsammans. Bara misslyckade försök räknas.
 //
 // Säkert vid samtidiga förfrågningar ("reservera först, frisläpp vid lyckad inloggning"):
 //   1. Innan lösenordet kontrolleras reserveras en plats med EN atomisk SQL-sats
@@ -11,6 +12,14 @@
 
 export const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 export const LOGIN_MAX_FAILURES = 3;
+/**
+ * Övergripande tak för misslyckade försök från ALLA adresser tillsammans under samma fönster.
+ * Skyddar mot gissning från många IP-adresser (botnät): högst 100 per 10 minuter, dvs. högst
+ * 14 400 gissningar per dygn i stället för obegränsat. Avvägning: ett angrepp från minst 34
+ * adresser kan tillfälligt spärra inloggningen även för dig – men aldrig ge åtkomst.
+ * Redan inloggade enheter påverkas inte.
+ */
+export const LOGIN_GLOBAL_MAX_FAILURES = 100;
 
 const encoder = new TextEncoder();
 
@@ -50,9 +59,10 @@ export async function reserveLoginAttempt(db: D1Database, ipHash: string, now = 
         `INSERT INTO login_attempts (ip_hash, attempted_at)
          SELECT ?1, ?2
          WHERE (SELECT COUNT(*) FROM login_attempts WHERE ip_hash = ?1 AND attempted_at > ?3) < ?4
+           AND (SELECT COUNT(*) FROM login_attempts WHERE attempted_at > ?3) < ?5
          RETURNING id`,
       )
-      .bind(ipHash, now, since, LOGIN_MAX_FAILURES),
+      .bind(ipHash, now, since, LOGIN_MAX_FAILURES, LOGIN_GLOBAL_MAX_FAILURES),
   ]);
   return reserved.results[0]?.id ?? null;
 }

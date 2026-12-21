@@ -6,7 +6,12 @@ export type ParsedItem = { name: string; quantity: number | null; unit: string |
 
 const UNIT_SET = new Set(UNITS.map((u) => u.toLocaleLowerCase("sv")));
 
+/** Samma gräns som textfältet i inköpslistan – men kontrollerad på servern, där den faktiskt skyddar. */
+export const MAX_ITEM_LENGTH = 140;
+
 export function parseShoppingInput(input: string): ParsedItem {
+  if (typeof input !== "string") return { error: "Skriv vad du vill lägga till." };
+  if (input.trim().length > MAX_ITEM_LENGTH) return { error: `Texten är för lång (max ${MAX_ITEM_LENGTH} tecken).` };
   const words = input.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
   if (!words.length) return { error: "Skriv vad du vill lägga till." };
 

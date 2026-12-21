@@ -50,15 +50,24 @@ export function buildRecipeWrites(recipe: Recipe, target: WriteTarget, imageKey:
     out.push({ sql: `DELETE FROM recipe_categories WHERE recipe_id = ?`, params: [target.id] });
   }
 
-  recipe.ingredients.forEach((ing, position) => {
+  // Alla ingredienser i EN sats och alla steg i EN sats (som JSON-parameter), så att antalet
+  // satser är fast oavsett receptets storlek. Gratisplanen tillåter högst 50 D1-frågor per
+  // anrop; med en sats per rad gick stora recept inte att spara. Ordningen (position) är
+  // indexet i listan (json_each.key).
+  if (recipe.ingredients.length) {
     out.push({
-      sql: `INSERT INTO ingredients (recipe_id, position, quantity, unit, name) VALUES (${idSql}, ?, ?, ?, ?)`,
-      params: [idParam, position, ing.quantity, ing.unit, ing.name],
+      sql: `INSERT INTO ingredients (recipe_id, position, quantity, unit, name)
+            SELECT ${idSql}, j.key, json_extract(j.value, '$.q'), json_extract(j.value, '$.u'), json_extract(j.value, '$.n')
+            FROM json_each(?) j ORDER BY j.key`,
+      params: [idParam, JSON.stringify(recipe.ingredients.map((i) => ({ q: i.quantity, u: i.unit, n: i.name })))],
     });
-  });
-  recipe.steps.forEach((text, position) => {
-    out.push({ sql: `INSERT INTO steps (recipe_id, position, text) VALUES (${idSql}, ?, ?)`, params: [idParam, position, text] });
-  });
+  }
+  if (recipe.steps.length) {
+    out.push({
+      sql: `INSERT INTO steps (recipe_id, position, text) SELECT ${idSql}, j.key, j.value FROM json_each(?) j ORDER BY j.key`,
+      params: [idParam, JSON.stringify(recipe.steps)],
+    });
+  }
 
   const slugs = [...new Set(recipe.categories.map(slugify))];
   if (slugs.length) {
