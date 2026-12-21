@@ -5,7 +5,7 @@ import type { Recipe } from "./recipe.ts";
 import { slugify } from "./recipe.ts";
 
 export type ImportRecipe = Recipe & {
-  /** Ny bildnyckel i R2. undefined = behåll befintlig bild. */
+  /** Ny bildnyckel i bildlagringen. undefined = behåll befintlig bild. */
   imageKey?: string;
 };
 

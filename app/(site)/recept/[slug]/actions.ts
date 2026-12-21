@@ -3,6 +3,7 @@
 import { env } from "cloudflare:workers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { deleteImage } from "@/lib/image-store";
 import { scaleQuantity } from "@/lib/quantity";
 import { addShoppingItems } from "@/lib/shopping-db";
 
@@ -16,7 +17,7 @@ export async function deleteRecipe(slug: string): Promise<void> {
   if (row) {
     // Ingredienser, steg och kategorikopplingar tas bort automatiskt (ON DELETE CASCADE).
     await env.DB.prepare(`DELETE FROM recipes WHERE slug = ?`).bind(slug).run();
-    if (row.image_key) await env.IMAGES.delete(row.image_key);
+    if (row.image_key) await deleteImage(row.image_key);
   }
   refresh(slug);
   redirect("/");

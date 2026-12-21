@@ -1,4 +1,4 @@
-// Importerar recept från en JSON-fil till D1 (och bilder till R2).
+// Importerar recept från en JSON-fil till D1 (och bilder till bildlagringen i Workers KV).
 //
 //   npm run import -- import/recept.json --local
 //   npm run import -- import/recept.json --remote --yes
@@ -16,7 +16,7 @@ import { buildImportSql, sqlValue, type ImportRecipe } from "../lib/import-sql.t
 import { formatIssues, recipeSchema, type Recipe } from "../lib/recipe.ts";
 
 const DB = "kokbok-db";
-const BUCKET = "kokbok-bilder";
+const IMAGE_BINDING = "IMAGES"; // Workers KV-namnrymden för bilder (se wrangler.jsonc)
 const IMAGE_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -131,7 +131,7 @@ const imageKeyBySlug = new Map<string, string>();
 for (const img of images) {
   imageKeyBySlug.set(img.slug, img.key);
   if (existing.get(img.slug) === img.key) continue; // samma bild som redan finns
-  wrangler(["r2", "object", "put", `${BUCKET}/${img.key}`, ...target, "--file", img.path, "--content-type", img.type]);
+  wrangler(["kv", "key", "put", img.key, "--binding", IMAGE_BINDING, ...target, "--path", img.path, "--metadata", JSON.stringify({ contentType: img.type })]);
   console.log(`  ↑ bild: ${img.key}`);
 }
 
@@ -150,7 +150,7 @@ try {
 for (const [slug, newKey] of imageKeyBySlug) {
   const oldKey = existing.get(slug);
   if (oldKey && oldKey !== newKey) {
-    wrangler(["r2", "object", "delete", `${BUCKET}/${oldKey}`, ...target]);
+    wrangler(["kv", "key", "delete", oldKey, "--binding", IMAGE_BINDING, ...target]);
     console.log(`  ✕ gammal bild borttagen: ${oldKey}`);
   }
 }

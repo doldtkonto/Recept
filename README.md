@@ -134,7 +134,7 @@ På startsidan visas bara kategorier som används av minst ett recept.
 | Utseende | Tailwind CSS, Cormorant Garamond (lokalt typsnitt, inga externa anrop) |
 | Drift | Cloudflare Workers |
 | Databas | Cloudflare D1 (`DB`, databas `kokbok-db`) |
-| Bilder | Cloudflare R2 (`IMAGES`, bucket `kokbok-bilder`) |
+| Bilder | Cloudflare Workers KV (`IMAGES`, namnrymd `kokbok-bilder`) |
 | Verktyg | Wrangler (`wrangler.jsonc`) |
 
 ### Köra lokalt
@@ -170,7 +170,7 @@ Lokal databas och lokala bilder sparas i `.wrangler/state/` (ingår inte i git).
 app/(site)/            sidor bakom inloggningen (recept, inköpslista, admin)
 app/logga-in/          inloggningssidan
 app/api/auth/          in- och utloggning
-app/bilder/            visar receptbilder från R2
+app/bilder/            visar receptbilder från bildlagringen (KV)
 components/            gränssnittskomponenter
 lib/                   logik: databas, sökning, mängder, bilder, inloggning
 migrations/            databasmigreringar (D1)
@@ -222,24 +222,37 @@ följ vinexts uppdateringar.
 
 ## Del 4 – Driftsättning (förberedd, inte genomförd)
 
-Följande steg är **inte** utförda. Varje steg mot Cloudflare görs först efter
-uttryckligt beslut.
+Varje steg mot Cloudflare görs först efter uttryckligt beslut.
+Steg 1–2 är utförda (se nedan); övriga steg är inte utförda.
 
-### 1. Logga in hos Cloudflare
-
-```bash
-npx wrangler login
-```
-
-### 2. Skapa databas och bildlagring
+### 1. Logga in hos Cloudflare ✅ utfört
 
 ```bash
-npx wrangler d1 create kokbok-db
-npx wrangler r2 bucket create kokbok-bilder
+npx wrangler login --device
 ```
 
-Kopiera `database_id` från utskriften till `wrangler.jsonc` (ersätt
-platshållaren `00000000-…`) och kör `npm run types`.
+`--device` visar en kod som godkänns på Cloudflares webbplats. Det fungerar
+även när kommandot körs från Claude Code (vanlig `wrangler login` kräver att
+webbläsaren når en tillfällig adress på datorn, vilket inte fungerar därifrån).
+
+### 2. Skapa databas och bildlagring ✅ utfört
+
+```bash
+npx wrangler d1 create kokbok-db --location weur
+npx wrangler kv namespace create kokbok-bilder
+```
+
+- D1-databasen `kokbok-db` ligger i Västeuropa (WEUR), id
+  `2d087ce1-9658-4cb9-9688-503fe2475112`.
+- Bilderna lagras i Workers KV (namnrymd `kokbok-bilder`, id
+  `152a29b86c454e27a901829c69c54fc5`). KV ingår i Workers gratisplan utan
+  betalkort: 1 GB lagring, 1 000 skrivningar och 100 000 läsningar per dygn.
+  (R2 användes inte eftersom det kräver ett betalkort även för gratisnivån.)
+- Båda id:na finns i `wrangler.jsonc`.
+
+**Obs:** Wrangler-kommandon som anger databasen med namn (`kokbok-db`) använder
+id:t i `wrangler.jsonc`. Kontot har även andra databaser och KV-namnrymder som
+inte hör till kokboken – rör inte dem.
 
 ### 3. Skapa tabellerna i produktion
 
@@ -300,5 +313,5 @@ och perioden 10 sekunder. Inloggningen skickas alltid som POST till
   npx wrangler d1 time-travel info kokbok-db
   npx wrangler d1 time-travel restore kokbok-db --timestamp <tidpunkt>
   ```
-- **Bilder i R2** omfattas inte av Time Travel. En borttagen bild kan inte
+- **Bilderna i KV** omfattas inte av Time Travel. En borttagen bild kan inte
   återställas – behåll gärna originalfotona i mobilen.

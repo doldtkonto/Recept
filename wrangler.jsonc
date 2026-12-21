@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "kokbok",
+  // Cloudflare-kontot som kokboken driftas på (inte hemligt).
+  "account_id": "741de3885682bb1a94489d3466f19708",
   "compatibility_date": "2026-12-21",
   "main": "vinext/server/fetch-handler",
   "assets": {
@@ -14,22 +16,20 @@
       "!/*/_next/static/*"
     ]
   },
-  // Databas för recept, kategorier och inköpslista.
-  // database_id är en platshållare för lokal utveckling; den riktiga
-  // fylls i när produktionsdatabasen skapas (wrangler d1 create kokbok-db).
+  // Databas för recept, kategorier och inköpslista (D1, region Västeuropa).
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "kokbok-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "2d087ce1-9658-4cb9-9688-503fe2475112",
       "migrations_dir": "migrations"
     }
   ],
-  // Receptbilder.
-  "r2_buckets": [
+  // Receptbilder (Workers KV, namnrymd "kokbok-bilder").
+  "kv_namespaces": [
     {
       "binding": "IMAGES",
-      "bucket_name": "kokbok-bilder"
+      "id": "152a29b86c454e27a901829c69c54fc5"
     }
   ]
 }

@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { checkImage, imageKeyFor } from "@/lib/image";
+import { deleteImage, putImage } from "@/lib/image-store";
 import { recipeSchema, slugify } from "@/lib/recipe";
 import { buildRecipeWrites, uniqueSlug } from "@/lib/recipe-write";
 
@@ -76,7 +77,7 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
     const checked = checkImage(new Uint8Array(await file.arrayBuffer()));
     if ("error" in checked) return { message: checked.error, fieldErrors: { image: checked.error } };
     newImageKey = await imageKeyFor(slug, checked);
-    await env.IMAGES.put(newImageKey, checked.bytes, { httpMetadata: { contentType: checked.type } });
+    await putImage(newImageKey, checked.bytes, checked.type);
   }
   const removeImage = formData.get("removeImage") === "1";
   const finalImageKey = newImageKey ?? (removeImage ? null : (existing?.image_key ?? null));
@@ -86,14 +87,14 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
     await env.DB.batch(writes.map((w) => env.DB.prepare(w.sql).bind(...w.params)));
   } catch (e) {
     // Inget sparades – ta bort den nyss uppladdade bilden så att den inte blir kvar.
-    if (newImageKey && newImageKey !== existing?.image_key) await env.IMAGES.delete(newImageKey);
+    if (newImageKey && newImageKey !== existing?.image_key) await deleteImage(newImageKey);
     console.error("saveRecipe misslyckades", e);
     return { message: "Receptet kunde inte sparas. Försök igen.", fieldErrors: {} };
   }
 
-  // Ersatt eller borttagen bild tas bort ur R2.
+  // Ersatt eller borttagen bild tas bort ur bildlagringen.
   if (existing?.image_key && existing.image_key !== finalImageKey) {
-    await env.IMAGES.delete(existing.image_key);
+    await deleteImage(existing.image_key);
   }
 
   revalidateAll(slug);
@@ -104,7 +105,7 @@ export async function deleteRecipeFromAdmin(id: number): Promise<void> {
   const row = await env.DB.prepare(`SELECT slug, image_key FROM recipes WHERE id = ?`).bind(id).first<{ slug: string; image_key: string | null }>();
   if (row) {
     await env.DB.prepare(`DELETE FROM recipes WHERE id = ?`).bind(id).run();
-    if (row.image_key) await env.IMAGES.delete(row.image_key);
+    if (row.image_key) await deleteImage(row.image_key);
   }
   revalidateAll(row?.slug);
 }

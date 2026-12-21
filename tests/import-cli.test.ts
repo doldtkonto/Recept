@@ -1,4 +1,4 @@
-// Kör importskriptet på riktigt (via Wrangler) mot en tillfällig lokal D1/R2,
+// Kör importskriptet på riktigt (via Wrangler) mot en tillfällig lokal D1 och KV,
 // så att utvecklingsdatabasen inte påverkas.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,8 +18,14 @@ function query(sql: string) {
   const out = execFileSync(wrangler, ["d1", "execute", "kokbok-db", "--local", "--persist-to", state, "--json", "--command", sql], { encoding: "utf8", env });
   return JSON.parse(out)[0].results;
 }
-function r2Exists(key: string) {
-  return spawnSync(wrangler, ["r2", "object", "get", `kokbok-bilder/${key}`, "--local", "--persist-to", state, "--pipe"], { env }).status === 0;
+// "kv key get" svarar med status 0 även när nyckeln saknas – lista nycklarna i stället.
+function imageExists(key: string) {
+  const out = execFileSync(wrangler, ["kv", "key", "list", "--binding", "IMAGES", "--local", "--persist-to", state, "--prefix", key], { encoding: "utf8", env });
+  return (JSON.parse(out) as { name: string }[]).some((k) => k.name === key);
+}
+function imageMetadata(key: string) {
+  const out = execFileSync(wrangler, ["kv", "key", "list", "--binding", "IMAGES", "--local", "--persist-to", state, "--prefix", key], { encoding: "utf8", env });
+  return (JSON.parse(out) as { name: string; metadata?: unknown }[]).find((k) => k.name === key)?.metadata;
 }
 function writeRecipes(recipes: unknown) {
   const path = join(dir, "recept.json");
@@ -44,14 +50,15 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("npm run import", () => {
-  it("importerar recept med bild till D1 och R2", () => {
+  it("importerar recept med bild till D1 och bildlagringen", () => {
     const res = runImport(writeRecipes([{ ...base, image: "bild1.png" }]));
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout).toContain("1 nya, 0 uppdaterade");
     const [row] = query("SELECT title, image_key FROM recipes");
     expect(row.title).toBe("Testgryta");
     expect(row.image_key).toMatch(/^recipes\/testgryta-[0-9a-f]{12}\.png$/);
-    expect(r2Exists(row.image_key)).toBe(true);
+    expect(imageExists(row.image_key)).toBe(true);
+    expect(imageMetadata(row.image_key)).toEqual({ contentType: "image/png" });
   });
 
   it("samma import igen uppdaterar i stället för att duplicera", () => {
@@ -62,14 +69,14 @@ describe("npm run import", () => {
     expect(query("SELECT COUNT(*) AS n FROM ingredients")[0].n).toBe(1);
   });
 
-  it("ny bild ersätter och tar bort den gamla i R2", () => {
+  it("ny bild ersätter och tar bort den gamla ur bildlagringen", () => {
     const oldKey = query("SELECT image_key FROM recipes")[0].image_key;
     const res = runImport(writeRecipes([{ ...base, image: "bild2.png" }]));
     expect(res.status, res.stderr).toBe(0);
     const newKey = query("SELECT image_key FROM recipes")[0].image_key;
     expect(newKey).not.toBe(oldKey);
-    expect(r2Exists(newKey)).toBe(true);
-    expect(r2Exists(oldKey)).toBe(false);
+    expect(imageExists(newKey)).toBe(true);
+    expect(imageExists(oldKey)).toBe(false);
   });
 
   it("ogiltiga recept stoppar hela importen", () => {
