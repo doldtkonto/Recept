@@ -3,7 +3,9 @@
 // Lösenord:  lagras endast som PBKDF2-SHA256-hash: "pbkdf2_sha256$<iterationer>$<salt>$<hash>"
 // Session:   cookie "<utgångstid>.<HMAC-signatur>", giltig i SESSION_SECONDS.
 
-export const SESSION_COOKIE = "kokbok_session";
+// __Host-: cookien kan bara sättas av just denna adress (inte av andra sajter på skyddas.se),
+// kräver Secure och Path=/ och får inte ha Domain.
+export const SESSION_COOKIE = "__Host-kokbok_session";
 export const SESSION_SECONDS = 2 * 60 * 60; // 2 timmar
 // 100 000 är högsta antalet iterationer som Workers tillåter för PBKDF2.
 const PBKDF2_ITERATIONS = 100_000;
@@ -85,11 +87,11 @@ export function safeNextPath(next: string | null | undefined): string {
   return next;
 }
 
-/** Cookie-attribut. Secure sätts när sajten körs över https, dvs. alltid i produktion. */
-export function sessionCookieOptions(requestUrl: string) {
+/** Cookie-attribut. Alltid Secure (krävs av __Host-; webbläsare godtar det även på http://localhost). */
+export function sessionCookieOptions() {
   return {
     httpOnly: true,
-    secure: new URL(requestUrl).protocol === "https:",
+    secure: true,
     sameSite: "lax" as const,
     path: "/",
     maxAge: SESSION_SECONDS,

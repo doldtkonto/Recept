@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  SESSION_COOKIE,
   SESSION_SECONDS,
   createSessionToken,
   hashPassword,
@@ -68,8 +69,9 @@ describe("safeNextPath", () => {
 });
 
 describe("cookie-inställningar", () => {
-  it("HttpOnly, SameSite=Lax, 2 timmar och Secure över https", () => {
-    expect(sessionCookieOptions("https://kokbok.example/")).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 7200 });
-    expect(sessionCookieOptions("http://localhost:5173/").secure).toBe(false);
+  it("__Host-prefix, HttpOnly, alltid Secure, SameSite=Lax, Path=/, 2 timmar, ingen Domain", () => {
+    expect(SESSION_COOKIE).toBe("__Host-kokbok_session");
+    expect(sessionCookieOptions()).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 7200 });
+    expect(sessionCookieOptions()).not.toHaveProperty("domain");
   });
 });

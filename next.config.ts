@@ -5,16 +5,28 @@ const securityHeaders = [
   // Webbläsaren ska aldrig gissa filtyp (t.ex. tolka en "bild" som HTML).
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Sidan får inte visas inbäddad i en annan sajt (skydd mot clickjacking).
+  // (Content-Security-Policy med nonce sätts per förfrågan i proxy.ts.)
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   // Skicka inte adresser vidare till andra sajter.
   { key: "Referrer-Policy", value: "same-origin" },
-  // Kokboken behöver ingen kamera, mikrofon eller position.
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Kokboken behöver inga känsliga webbläsarfunktioner. (Filväljaren för bilder påverkas inte.)
+  {
+    key: "Permissions-Policy",
+    value:
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()",
+  },
+  // Isolera sidan från andra sajter (inga popup-fönster, inga resurser från andra domäner).
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+  // Äldre Adobe-klienter (PDF/Flash) får inte läsa data från sajten.
+  { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+  // Ingen förhandsuppslagning av DNS för länkar.
+  { key: "X-DNS-Prefetch-Control", value: "off" },
   // Privat sajt – ska inte indexeras av sökmotorer.
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
-  // Använd alltid https (verkar bara när sajten nås över https, dvs. i produktion).
-  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  // Använd alltid https. På recept.skyddas.se ersätts värdet av zonens HSTS-inställning.
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
 const nextConfig: NextConfig = {

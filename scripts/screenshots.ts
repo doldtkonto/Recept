@@ -35,7 +35,7 @@ try {
       locale: "sv-SE",
       colorScheme: "dark",
     });
-    await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+    await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base, secure: true }]);
     const page = await context.newPage();
     for (const path of paths) {
       const res = await page.goto(base + path, { waitUntil: "networkidle" });

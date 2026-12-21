@@ -4,6 +4,12 @@
   // Cloudflare-kontot som kokboken driftas på (inte hemligt).
   "account_id": "741de3885682bb1a94489d3466f19708",
   "compatibility_date": "2026-12-21",
+  // Egen adress. Cloudflare skapar DNS-post och certifikat för just detta namn.
+  "routes": [
+    { "pattern": "recept.skyddas.se", "custom_domain": true }
+  ],
+  // kokbok.doldakonton.workers.dev behålls aktiv tills vidare (beslut 2026-12-21).
+  "workers_dev": true,
   "main": "vinext/server/fetch-handler",
   "assets": {
     "directory": "dist/client",

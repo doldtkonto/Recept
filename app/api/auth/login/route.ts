@@ -24,6 +24,6 @@ export async function POST(request: Request) {
   if (!password || !(await verifyPassword(password, env.PASSWORD_HASH))) return back("fel-losenord");
 
   const response = NextResponse.redirect(new URL(next, request.url), 303);
-  response.cookies.set(SESSION_COOKIE, await createSessionToken(env.SESSION_SECRET), sessionCookieOptions(request.url));
+  response.cookies.set(SESSION_COOKIE, await createSessionToken(env.SESSION_SECRET), sessionCookieOptions());
   return response;
 }

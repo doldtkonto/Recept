@@ -19,7 +19,8 @@
     "incremental": true,
     "types": [
       "vinext/types",
-      "node"
+      "node",
+      "vite/client"
     ],
     "paths": {
       "@/*": [
