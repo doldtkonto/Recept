@@ -35,6 +35,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "wrangler d1 migrations apply kokbok-db --local",
     "import": "node scripts/import.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "set-password": "node scripts/set-password.ts"
   }
 }

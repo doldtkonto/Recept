@@ -1,0 +1,4 @@
+# Skapas med: npm run set-password
+# Lösenordet lagras bara som PBKDF2-hash. Checka aldrig in .dev.vars.
+PASSWORD_HASH='pbkdf2_sha256$100000$<salt>$<hash>'
+SESSION_SECRET='<slumpmässig hemlighet>'
