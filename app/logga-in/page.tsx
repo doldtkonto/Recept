@@ -4,6 +4,7 @@ export const metadata: Metadata = { title: "Logga in · Min kokbok" };
 
 const messages: Record<string, string> = {
   "fel-losenord": "Fel lösenord. Försök igen.",
+  "for-manga-forsok": "För många misslyckade försök. Vänta upp till 10 minuter och försök igen.",
   "ej-installt": "Inget lösenord är inställt ännu. Kör npm run set-password.",
 };
 

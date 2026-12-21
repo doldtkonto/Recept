@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { addToShoppingList } from "@/app/(site)/recept/[slug]/actions";
+import { newRequestKey } from "@/lib/idempotency";
 import { formatQuantity, scaleQuantity } from "@/lib/quantity";
 import { CheckIcon, ListIcon, MinusIcon, PlusIcon } from "../icons";
 
@@ -22,13 +23,24 @@ export function IngredientsPanel({ slug, baseServings, ingredients }: { slug: st
       return next;
     });
 
+  // Engångsnyckel: ett nytt försök med samma val (t.ex. efter ett nätverksavbrott) skickar samma
+  // nyckel, så att servern aldrig lägger till varorna två gånger även om första försöket gick fram.
+  const pendingKey = useRef<{ request: string; key: string } | null>(null);
+
   const addToList = () =>
     startTransition(async () => {
       setMessage(null);
-      const res = await addToShoppingList(slug, servings, checked.size ? [...checked] : null);
+      const ids = checked.size ? [...checked] : null;
+      const request = JSON.stringify([slug, servings, ids]);
+      if (pendingKey.current?.request !== request) pendingKey.current = { request, key: newRequestKey() };
+      const res = await addToShoppingList(slug, servings, ids, pendingKey.current.key).catch(() => ({
+        added: 0,
+        error: "Ingen anslutning – det är oklart om varorna lades till. Tryck igen när du har nät; de läggs aldrig till två gånger.",
+      }));
       if (res.error) {
         setMessage({ text: res.error, error: true });
       } else {
+        pendingKey.current = null;
         setMessage({ text: `${res.added} ${res.added === 1 ? "vara tillagd" : "varor tillagda"} i inköpslistan.` });
         setChecked(new Set());
       }

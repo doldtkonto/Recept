@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { deleteImage } from "@/lib/image-store";
 import { scaleQuantity } from "@/lib/quantity";
-import { addShoppingItems } from "@/lib/shopping-db";
+import { parseRequestKey } from "@/lib/idempotency";
+import { addShoppingItemsOnce } from "@/lib/shopping-db";
 
 function refresh(slug: string) {
   revalidatePath(`/recept/${slug}`);
@@ -31,7 +32,15 @@ export async function addToShoppingList(
   slug: string,
   servings: number,
   ingredientIds: number[] | null,
+  requestKey: unknown,
 ): Promise<{ added: number; error?: string }> {
+  const key = parseRequestKey(requestKey);
+  if (
+    !key ||
+    typeof slug !== "string" ||
+    (ingredientIds !== null && !(Array.isArray(ingredientIds) && ingredientIds.length <= 1000 && ingredientIds.every(Number.isSafeInteger)))
+  )
+    return { added: 0, error: "Ogiltig förfrågan. Ladda om sidan." };
   if (!Number.isInteger(servings) || servings < 1 || servings > 100) return { added: 0, error: "Ogiltigt antal portioner." };
 
   const recipe = await env.DB.prepare(`SELECT id, servings FROM recipes WHERE slug = ?`).bind(slug).first<{ id: number; servings: number }>();
@@ -47,10 +56,15 @@ export async function addToShoppingList(
   const chosen = ingredients.filter((i) => !wanted || wanted.has(i.id));
   if (!chosen.length) return { added: 0, error: "Inga ingredienser valda." };
 
-  await addShoppingItems(
+  // Ett omskickat anrop med samma nyckel lägger inte till något igen, utan får samma svar som första gången.
+  const outcome = await addShoppingItemsOnce(
+    key,
+    { action: "addToShoppingList", slug, servings, ingredientIds },
     chosen.map((i) => ({ name: i.name, unit: i.unit, quantity: scaleQuantity(i.quantity, recipe.servings, servings) })),
+    { added: chosen.length },
   );
+  if (outcome.status === "conflict") return { added: 0, error: "Tillägget kunde inte kontrolleras. Ladda om sidan och försök igen." };
 
   revalidatePath("/inkopslista");
-  return { added: chosen.length };
+  return outcome.result;
 }

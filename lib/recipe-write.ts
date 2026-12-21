@@ -5,7 +5,13 @@ import type { Recipe } from "./recipe.ts";
 import { slugify } from "./recipe.ts";
 
 export type Statement = { sql: string; params: (string | number | null)[] };
-export type WriteTarget = { mode: "create"; slug: string } | { mode: "update"; id: number };
+// Vid uppdatering: expectedVersion är receptets updated_at när formuläret öppnades.
+// Har receptet ändrats sedan dess (t.ex. från en annan enhet) avbryts hela batchen,
+// så att en äldre version aldrig skriver över en nyare.
+export type WriteTarget = { mode: "create"; slug: string } | { mode: "update"; id: number; expectedVersion?: string };
+
+// Tidsstämpel med millisekunder, så att två sparningar i samma sekund får olika versioner.
+const NOW_MS = `strftime('%Y-%m-%d %H:%M:%f', 'now')`;
 
 export function buildRecipeWrites(recipe: Recipe, target: WriteTarget, imageKey: string | null): Statement[] {
   const out: Statement[] = [];
@@ -25,8 +31,16 @@ export function buildRecipeWrites(recipe: Recipe, target: WriteTarget, imageKey:
     idSql = `(SELECT id FROM recipes WHERE slug = ?)`;
     idParam = target.slug;
   } else {
+    if (target.expectedVersion !== undefined) {
+      // Första satsen i transaktionen: stämmer inte versionen kastar json() ett fel
+      // (ogiltig JSON) och D1 rullar tillbaka HELA batchen – inget skrivs.
+      out.unshift({
+        sql: `SELECT CASE WHEN (SELECT updated_at FROM recipes WHERE id = ?) IS ? THEN 1 ELSE json('versionskonflikt') END`,
+        params: [target.id, target.expectedVersion],
+      });
+    }
     out.push({
-      sql: `UPDATE recipes SET title = ?, description = ?, servings = ?, minutes = ?, difficulty = ?, image_key = ?, updated_at = datetime('now') WHERE id = ?`,
+      sql: `UPDATE recipes SET title = ?, description = ?, servings = ?, minutes = ?, difficulty = ?, image_key = ?, updated_at = ${NOW_MS} WHERE id = ?`,
       params: [recipe.title, recipe.description, recipe.servings, recipe.minutes, recipe.difficulty, imageKey, target.id],
     });
     idSql = `?`;

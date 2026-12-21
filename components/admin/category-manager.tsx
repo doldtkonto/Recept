@@ -7,6 +7,8 @@ import { PenIcon, PlusIcon, TrashIcon } from "../icons";
 
 const input =
   "block w-full rounded-xl border border-line bg-ink px-3.5 py-2.5 text-base text-cream outline-none transition-colors placeholder:text-muted/50 focus:border-brass/70";
+const OFFLINE = "Ingen anslutning – inget ändrades. Försök igen när du har nät.";
+
 const small = "min-h-11 rounded-full px-3 text-xs uppercase tracking-[0.14em] transition-colors disabled:opacity-60";
 
 function CategoryItem({ category }: { category: CategoryRow }) {
@@ -17,7 +19,7 @@ function CategoryItem({ category }: { category: CategoryRow }) {
 
   const save = () =>
     startTransition(async () => {
-      const res = await renameCategory(category.id, name);
+      const res = await renameCategory(category.id, name).catch(() => ({ error: OFFLINE }));
       if (res.error) setError(res.error);
       else {
         setError(null);
@@ -63,7 +65,12 @@ function CategoryItem({ category }: { category: CategoryRow }) {
               <button
                 type="button"
                 disabled={pending}
-                onClick={() => startTransition(async () => void (await deleteCategory(category.id)))}
+                onClick={() =>
+                  startTransition(async () => {
+                    const res = await deleteCategory(category.id).catch(() => ({ error: OFFLINE }));
+                    if (res.error) setError(res.error);
+                  })
+                }
                 className={`${small} inline-flex items-center gap-1.5 border border-brass font-semibold text-brass-light hover:bg-brass/15`}
               >
                 <TrashIcon size={14} />
@@ -94,7 +101,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
 
   const add = () =>
     startTransition(async () => {
-      const res = await createCategory(name);
+      const res = await createCategory(name).catch(() => ({ error: OFFLINE }));
       if (res.error) setError(res.error);
       else {
         setError(null);

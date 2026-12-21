@@ -10,6 +10,8 @@ import { ArrowDownIcon, ArrowUpIcon, CloseIcon, ImageIcon, MinusIcon, PlusIcon }
 
 export type RecipeFormInitial = {
   id?: number;
+  /** Receptets version (updated_at) när formuläret öppnades; krävs vid redigering. */
+  version?: string;
   title: string;
   description: string;
   servings: number;
@@ -57,6 +59,9 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
   const nextKey = useRef(1);
   const key = () => nextKey.current++;
 
+  // Versionen låses när formuläret öppnas. Om sidan hämtas på nytt (t.ex. när appen visas igen)
+  // får formuläret inte den nya versionen – då skulle en äldre version kunna skriva över en nyare.
+  const [version] = useState(initial.version);
   const [title, setTitle] = useState(initial.title);
   const [description, setDescription] = useState(initial.description);
   const [servings, setServings] = useState(initial.servings);
@@ -216,13 +221,23 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
     const fd = new FormData();
     fd.set("data", JSON.stringify(payload));
     if (initial.id) fd.set("id", String(initial.id));
+    if (version) fd.set("version", version);
     if (imageBlob) fd.set("image", imageBlob, imageBlob.type === "image/jpeg" ? "bild.jpg" : "bild.webp");
     if (removeImage) fd.set("removeImage", "1");
 
     setMessage(null);
     startTransition(async () => {
       setDirty(false);
-      const result = await saveRecipe(fd);
+      let result: Awaited<ReturnType<typeof saveRecipe>>;
+      try {
+        result = await saveRecipe(fd);
+      } catch {
+        // T.ex. ingen anslutning. Formuläret och allt du skrivit finns kvar.
+        setDirty(true);
+        setMessage("Ingen anslutning – receptet sparades inte. Dina ändringar finns kvar; försök igen när du har nät.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
       if (!result) return; // sparat – servern skickar vidare till receptet
       setDirty(true);
       // Översätt serverns fältnamn (t.ex. ingredients.2.name) till formulärets rader.

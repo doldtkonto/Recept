@@ -58,6 +58,8 @@ export type RecipeDetail = {
   categories: { name: string; slug: string }[];
   ingredients: { id: number; quantity: number | null; unit: string | null; name: string }[];
   steps: string[];
+  /** updated_at – används som version för att upptäcka ändringar från andra enheter. */
+  version: string;
 };
 
 export async function getRecipe(slug: string): Promise<RecipeDetail | null> {
@@ -70,7 +72,7 @@ export async function getRecipeById(id: number): Promise<RecipeDetail | null> {
 
 async function loadRecipe(where: "slug = ?" | "id = ?", value: string | number): Promise<RecipeDetail | null> {
   const recipe = await env.DB.prepare(
-    `SELECT id, slug, title, description, servings, minutes, difficulty, image_key FROM recipes WHERE ${where}`,
+    `SELECT id, slug, title, description, servings, minutes, difficulty, image_key, updated_at FROM recipes WHERE ${where}`,
   )
     .bind(value)
     .first<{
@@ -82,6 +84,7 @@ async function loadRecipe(where: "slug = ?" | "id = ?", value: string | number):
       minutes: number | null;
       difficulty: string | null;
       image_key: string | null;
+      updated_at: string;
     }>();
   if (!recipe) return null;
 
@@ -105,6 +108,7 @@ async function loadRecipe(where: "slug = ?" | "id = ?", value: string | number):
     categories: (categories.results as { name: string; slug: string }[]).sort((a, b) => a.name.localeCompare(b.name, "sv")),
     ingredients: ingredients.results as RecipeDetail["ingredients"],
     steps: (steps.results as { text: string }[]).map((s) => s.text),
+    version: recipe.updated_at,
   };
 }
 

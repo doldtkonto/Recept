@@ -182,8 +182,9 @@ proxy.ts               kräver inloggning för hela webbplatsen
 ### Databas
 
 Tabeller: `recipes`, `categories`, `recipe_categories`, `ingredients`, `steps`,
-`shopping_items`. Migreringar i `migrations/` (0001 grundschema,
-0002 svårighetsgrad, 0003 tar bort kolumner som inte längre används).
+`shopping_items`, `login_attempts`, `shopping_requests`. Migreringar i `migrations/` (0001 grundschema,
+0002 svårighetsgrad, 0003 tar bort kolumner som inte längre används,
+0004 misslyckade inloggningsförsök, 0005 engångsnycklar för tillägg i inköpslistan).
 
 ### Säkerhet
 
@@ -191,8 +192,27 @@ Tabeller: `recipes`, `categories`, `recipe_categories`, `ingredients`, `steps`,
   i en signerad cookie (`HttpOnly`, `SameSite=Lax`, `Secure` över https) som
   gäller i 2 timmar.
 - Alla sidor och API:er kräver inloggning (`proxy.ts`).
+- Skydd mot lösenordsgissning (`lib/login-limit.ts`): högst 3 misslyckade
+  försök per IP-adress (IPv6: per /64-nät) under rullande 10 minuter. Lyckade
+  inloggningar räknas inte. IP-adressen sparas bara som HMAC-hash med
+  `SESSION_SECRET`. Lokalt delar alla försök samma adress; spärrar du dig själv
+  under utveckling, töm med
+  `npx wrangler d1 execute kokbok-db --local --command "DELETE FROM login_attempts"`.
 - Säkerhetsrubriker på alla svar (`next.config.ts`): ingen inbäddning i andra
   sajter, ingen typgissning, ingen indexering av sökmotorer, https-krav.
+- Flera enheter samtidigt: tillägg i inköpslistan räknas av databasen
+  (`quantity = quantity + …` i en transaktion), så inget tillägg skrivs över.
+  Bocka av, ta bort, Rensa avbockade och Töm listan gäller bara de varor som
+  visades och som inte ändrats sedan dess. Recept sparas bara om ingen annan
+  enhet har ändrat dem sedan formuläret öppnades (versionskontroll med
+  `updated_at`). Listan hämtas på nytt när appen visas igen, när nätet kommer
+  tillbaka och var 30:e sekund. Utan nät sparas inget, och ett meddelande visas.
+- Engångsnycklar (`lib/idempotency.ts`, migration 0005): varje tillägg i inköpslistan
+  får en nyckel (UUID) från klienten, som skickas igen vid nya försök. Nyckeln
+  registreras i samma transaktion som tillägget, så ett omskickat anrop – t.ex. när
+  svaret försvann i ett nätverksavbrott – lägger aldrig till varorna igen utan får
+  samma svar som första gången. Samma nyckel med annat innehåll nekas. Nycklar
+  äldre än 24 timmar rensas automatiskt vid nästa tillägg.
 - Bilder: filtypen kontrolleras från filens innehåll (JPEG/PNG/WebP, max 8 MB)
   och serveras med strikta rubriker.
 
@@ -291,9 +311,19 @@ Bygger och laddar upp. Webbplatsen nås först på `https://kokbok.<konto>.worke
 Domänen måste vara en aktiv zon i Cloudflare. I Cloudflare-panelen:
 **Workers & Pages → kokbok → Settings → Domains & Routes → Add → Custom Domain**.
 
-### 7. Skydd mot lösenordsgissning (förberett)
+### 7. Skydd mot lösenordsgissning
 
-Skapa en regel för begränsning av anrop i Cloudflare-panelen:
+Gränsen på 3 misslyckade försök per 10 minuter finns i koden och använder
+tabellen `login_attempts` (migration 0004). Engångsnycklarna använder tabellen
+`shopping_requests` (migration 0005). **Kör migrationerna mot produktionen
+före deployen**, annars misslyckas varje inloggning och varje tillägg i inköpslistan:
+
+```bash
+npx wrangler d1 migrations apply kokbok-db --remote
+```
+
+Valfritt komplement, som stoppar anrop redan innan Workern körs, så att de inte
+räknas mot gratisplanens 100 000 anrop per dygn: skapa en regel för begränsning av anrop i Cloudflare-panelen:
 **Security → Security rules → Create rule → Rate limiting rules**.
 
 | Inställning | Värde |

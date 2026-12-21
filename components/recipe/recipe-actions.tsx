@@ -11,6 +11,7 @@ const pill =
 export function RecipeActions({ id, slug, title }: { id: number; slug: string; title: string }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDelete] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -38,7 +39,12 @@ export function RecipeActions({ id, slug, title }: { id: number; slug: string; t
           <button
             type="button"
             disabled={deleting}
-            onClick={() => startDelete(() => deleteRecipe(slug))}
+            onClick={() =>
+              startDelete(async () => {
+                setError(null);
+                await deleteRecipe(slug).catch(() => setError("Ingen anslutning – inget ändrades. Försök igen när du har nät."));
+              })
+            }
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brass px-4 text-xs font-semibold uppercase tracking-[0.14em] text-brass-light transition-colors hover:bg-brass/15 disabled:opacity-60"
           >
             <TrashIcon size={15} />
@@ -46,6 +52,11 @@ export function RecipeActions({ id, slug, title }: { id: number; slug: string; t
           </button>
         </div>
       )}
+      {error ? (
+        <p role="alert" className="w-full text-sm text-brass-light">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

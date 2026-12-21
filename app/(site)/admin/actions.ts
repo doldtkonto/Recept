@@ -10,6 +10,9 @@ import { buildRecipeWrites, uniqueSlug } from "@/lib/recipe-write";
 
 export type SaveResult = { message: string; fieldErrors: Record<string, string> };
 
+const CONFLICT_MESSAGE =
+  "Receptet har ändrats på en annan enhet sedan du öppnade formuläret, så inget sparades. Dina ändringar finns kvar här – kopiera det du vill behålla och ladda sedan om sidan.";
+
 function revalidateAll(slug?: string) {
   revalidatePath("/");
   revalidatePath("/admin");
@@ -23,6 +26,7 @@ function revalidateAll(slug?: string) {
  *   id           finns vid redigering
  *   image        ny bild (valfri, kontrolleras på servern)
  *   removeImage  "1" om befintlig bild ska tas bort
+ *   version      receptets updated_at när formuläret öppnades (krävs vid redigering)
  */
 export async function saveRecipe(formData: FormData): Promise<SaveResult> {
   const idValue = formData.get("id");
@@ -53,10 +57,13 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
   const recipe = parsed.data;
 
   // Befintligt recept vid redigering
-  let existing: { slug: string; image_key: string | null } | null = null;
+  let existing: { slug: string; image_key: string | null; updated_at: string } | null = null;
+  const version = String(formData.get("version") ?? "");
   if (id !== null) {
-    existing = await env.DB.prepare(`SELECT slug, image_key FROM recipes WHERE id = ?`).bind(id).first();
-    if (!existing) return { message: "Receptet finns inte längre.", fieldErrors: {} };
+    existing = await env.DB.prepare(`SELECT slug, image_key, updated_at FROM recipes WHERE id = ?`).bind(id).first();
+    if (!existing) return { message: "Receptet finns inte längre. Det kan ha tagits bort från en annan enhet.", fieldErrors: {} };
+    // Snabb kontroll innan bilden laddas upp; den slutgiltiga kontrollen sker i samma transaktion som sparningen.
+    if (!version || existing.updated_at !== version) return { message: CONFLICT_MESSAGE, fieldErrors: {} };
   }
 
   // Slug: oförändrad vid redigering (adressen ska inte ändras), unik vid nytt recept.
@@ -82,12 +89,21 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
   const removeImage = formData.get("removeImage") === "1";
   const finalImageKey = newImageKey ?? (removeImage ? null : (existing?.image_key ?? null));
 
-  const writes = buildRecipeWrites(recipe, existing ? { mode: "update", id: id! } : { mode: "create", slug }, finalImageKey);
+  const writes = buildRecipeWrites(
+    recipe,
+    existing ? { mode: "update", id: id!, expectedVersion: version } : { mode: "create", slug },
+    finalImageKey,
+  );
   try {
     await env.DB.batch(writes.map((w) => env.DB.prepare(w.sql).bind(...w.params)));
   } catch (e) {
     // Inget sparades – ta bort den nyss uppladdade bilden så att den inte blir kvar.
     if (newImageKey && newImageKey !== existing?.image_key) await deleteImage(newImageKey);
+    // Versionskontrollen avbröt sparningen: receptet ändrades (eller togs bort) på en annan enhet.
+    if (existing) {
+      const now = await env.DB.prepare(`SELECT updated_at FROM recipes WHERE id = ?`).bind(id).first<{ updated_at: string }>();
+      if (now?.updated_at !== version) return { message: CONFLICT_MESSAGE, fieldErrors: {} };
+    }
     console.error("saveRecipe misslyckades", e);
     return { message: "Receptet kunde inte sparas. Försök igen.", fieldErrors: {} };
   }

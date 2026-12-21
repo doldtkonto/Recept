@@ -1,8 +1,10 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition } from "react";
-import { addOwnItem, clearAll, clearChecked, deleteItem, setItemChecked } from "@/app/(site)/inkopslista/actions";
+import { useRouter } from "next/navigation";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { addOwnItem, clearAll, clearChecked, deleteItem, setItemChecked, type ListResult } from "@/app/(site)/inkopslista/actions";
 import type { ShoppingRow } from "@/lib/db";
+import { newRequestKey } from "@/lib/idempotency";
 import { formatQuantity } from "@/lib/quantity";
 import { CheckIcon, CloseIcon, ListIcon, PlusIcon, TrashIcon } from "../icons";
 
@@ -19,6 +21,17 @@ function reduce(items: ShoppingRow[], change: Change): ShoppingRow[] {
     case "clearAll":
       return [];
   }
+}
+
+const OFFLINE = "Ingen anslutning – ändringen sparades inte. Försök igen när du har nät.";
+// Hur ofta listan hämtas på nytt medan den visas, så att ändringar från andra enheter syns.
+const REFRESH_MS = 30_000;
+
+/** Varan så som den visas – servern ändrar bara varor som fortfarande ser likadana ut. */
+const seen = (item: ShoppingRow) => ({ id: item.id, quantity: item.quantity });
+
+function keptMessage(kept: number) {
+  return `${kept} ${kept === 1 ? "vara behölls eftersom den" : "varor behölls eftersom de"} ändrats på en annan enhet.`;
 }
 
 function amount(item: ShoppingRow) {
@@ -62,23 +75,62 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pendingKey = useRef<{ text: string; key: string } | null>(null);
+  const router = useRouter();
 
-  const run = (change: Change, action: () => Promise<unknown>) =>
+  // Hämta listan på nytt regelbundet medan den är öppen, så att ändringar från andra enheter
+  // syns. (Vid fokus, återanslutning och bakåt/framåt sköts det av LiveRefresh i layouten.)
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) router.refresh();
+    };
+    const offline = () => setNotice("Du är offline. Ändringar sparas inte förrän du har nät igen.");
+    const online = () => setNotice(null);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
+      window.clearInterval(timer);
+    };
+  }, [router]);
+
+  // Visar ändringen direkt; misslyckas den (t.ex. utan nät) återgår listan automatiskt.
+  const run = (change: Change, action: () => Promise<ListResult>) =>
     startTransition(async () => {
+      setNotice(null);
       apply(change);
-      await action();
+      try {
+        const res = await action();
+        if (res.error) setNotice(res.error);
+        else if (res.kept) setNotice(keptMessage(res.kept));
+      } catch {
+        setNotice(OFFLINE);
+      }
     });
 
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
+    // Engångsnyckel: skickas samma text igen (t.ex. efter ett nätverksavbrott) används samma
+    // nyckel, så varan läggs aldrig till två gånger även om första försöket gick fram.
+    if (pendingKey.current?.text !== text) pendingKey.current = { text, key: newRequestKey() };
+    const { key } = pendingKey.current;
     startAdding(async () => {
-      const res = await addOwnItem(text);
-      if (res.error) setError(res.error);
-      else {
-        setError(null);
-        setText("");
+      try {
+        const res = await addOwnItem(text, key);
+        if (res.error) setError(res.error);
+        else {
+          pendingKey.current = null;
+          setError(null);
+          setText("");
+        }
+      } catch {
+        // Texten ligger kvar i fältet så att den kan skickas igen.
+        setError("Ingen anslutning – det är oklart om varan sparades. Tryck igen när du har nät; den läggs aldrig till två gånger.");
       }
       inputRef.current?.focus();
     });
@@ -121,6 +173,12 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
         </p>
       ) : null}
 
+      {notice ? (
+        <p role="status" className="mt-4 rounded-[var(--radius-card)] border border-brass/40 bg-panel px-5 py-3 text-sm text-brass-light">
+          {notice}
+        </p>
+      ) : null}
+
       {optimistic.length === 0 ? (
         <div className="mt-8 flex flex-col items-center rounded-[var(--radius-card)] border border-line/70 bg-panel px-6 py-14 text-center">
           <span className="text-brass">
@@ -141,8 +199,8 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
                 <Row
                   key={item.id}
                   item={item}
-                  onToggle={() => run({ type: "toggle", id: item.id, checked: true }, () => setItemChecked(item.id, true))}
-                  onDelete={() => run({ type: "delete", id: item.id }, () => deleteItem(item.id))}
+                  onToggle={() => run({ type: "toggle", id: item.id, checked: true }, () => setItemChecked(seen(item), true))}
+                  onDelete={() => run({ type: "delete", id: item.id }, () => deleteItem(seen(item)))}
                 />
               ))}
             </ul>
@@ -158,8 +216,8 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
                   <Row
                     key={item.id}
                     item={item}
-                    onToggle={() => run({ type: "toggle", id: item.id, checked: false }, () => setItemChecked(item.id, false))}
-                    onDelete={() => run({ type: "delete", id: item.id }, () => deleteItem(item.id))}
+                    onToggle={() => run({ type: "toggle", id: item.id, checked: false }, () => setItemChecked(seen(item), false))}
+                    onDelete={() => run({ type: "delete", id: item.id }, () => deleteItem(seen(item)))}
                   />
                 ))}
               </ul>
@@ -170,7 +228,10 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
             {checked.length ? (
               <button
                 type="button"
-                onClick={() => run({ type: "clearChecked" }, () => clearChecked())}
+                onClick={() => {
+                  const shown = checked.map(seen);
+                  run({ type: "clearChecked" }, () => clearChecked(shown));
+                }}
                 className="inline-flex items-center gap-2 rounded-full border border-line px-5 py-3 text-xs uppercase tracking-[0.14em] text-cream transition-colors hover:border-brass/60"
               >
                 <CheckIcon size={16} />
@@ -200,7 +261,9 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
                   type="button"
                   onClick={() => {
                     setConfirmClear(false);
-                    run({ type: "clearAll" }, () => clearAll());
+                    // Bara de varor som visas tas bort – inte sådant som en annan enhet nyss lagt till.
+                    const shown = optimistic.map(seen);
+                    run({ type: "clearAll" }, () => clearAll(shown));
                   }}
                   className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brass px-4 text-xs font-semibold uppercase tracking-[0.14em] text-brass-light transition-colors hover:bg-brass/15"
                 >

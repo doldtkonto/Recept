@@ -7,6 +7,7 @@ import { TrashIcon } from "../icons";
 export function AdminDeleteButton({ id, title }: { id: number; title: string }) {
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [failed, setFailed] = useState(false);
 
   if (!confirming) {
     return (
@@ -29,12 +30,22 @@ export function AdminDeleteButton({ id, title }: { id: number; title: string }) 
       <button
         type="button"
         disabled={pending}
-        onClick={() => startTransition(() => deleteRecipeFromAdmin(id))}
+        onClick={() =>
+          startTransition(async () => {
+            setFailed(false);
+            await deleteRecipeFromAdmin(id).catch(() => setFailed(true));
+          })
+        }
         className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brass px-3 text-xs font-semibold uppercase tracking-[0.12em] text-brass-light hover:bg-brass/15 disabled:opacity-60"
       >
         <TrashIcon size={14} />
         {pending ? "Tar bort …" : "Ta bort"}
       </button>
+      {failed ? (
+        <span role="alert" className="text-xs text-brass-light">
+          Ingen anslutning
+        </span>
+      ) : null}
     </div>
   );
 }

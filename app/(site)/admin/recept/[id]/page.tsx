@@ -27,6 +27,7 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
         allCategories={categories.map((c) => c.name)}
         initial={{
           id: recipe.id,
+          version: recipe.version,
           title: recipe.title,
           description: recipe.description,
           servings: recipe.servings,
