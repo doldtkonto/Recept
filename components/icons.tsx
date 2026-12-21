@@ -95,3 +95,75 @@ export function ClockIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** Två personer – Portioner */
+export function ServingsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="9" cy="8.5" r="3" />
+      <path d="M3.75 19c.4-3.1 2.5-5 5.25-5s4.85 1.9 5.25 5" />
+      <path d="M15.25 5.75a3 3 0 0 1 0 5.5" />
+      <path d="M17 14.25c1.85.55 3 2.2 3.25 4.75" />
+    </Icon>
+  );
+}
+
+/** Tre staplar – Svårighetsgrad */
+export function LevelIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 18.5v-4M12 18.5v-8M18 18.5V6" />
+    </Icon>
+  );
+}
+
+export function MinusIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6.5 12h11" />
+    </Icon>
+  );
+}
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 6.5v11M6.5 12h11" />
+    </Icon>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m6.5 12.5 3.5 3.5 7.5-8" />
+    </Icon>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 7h14M10 4.75h4M7 7l.75 11.25a1.5 1.5 0 0 0 1.5 1.25h5.5a1.5 1.5 0 0 0 1.5-1.25L17 7" />
+      <path d="M10.25 10.5v5.5M13.75 10.5v5.5" />
+    </Icon>
+  );
+}
+
+export function ArrowLeftIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M19 12H5.5M10.5 6.5 5 12l5.5 5.5" />
+    </Icon>
+  );
+}
+
+/** Anteckningsblock – Egna anteckningar */
+export function NoteIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6.75 4.75h10.5a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5H6.75a1.5 1.5 0 0 1-1.5-1.5V6.25a1.5 1.5 0 0 1 1.5-1.5Z" />
+      <path d="M8.75 9h6.5M8.75 12.25h6.5M8.75 15.5h4" />
+    </Icon>
+  );
+}

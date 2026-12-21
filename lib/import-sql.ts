@@ -1,7 +1,8 @@
 // Bygger SQL för att importera (eller uppdatera) recept i D1.
 // Recept identifieras med sin slug: finns den redan uppdateras receptet
 // i stället för att det dupliceras. Favoritmarkering som gjorts i appen
-// skrivs aldrig över av en import.
+// skrivs aldrig över av en import, och egna anteckningar skrivs bara över
+// om importen innehåller nya anteckningar.
 import type { Recipe } from "./recipe.ts";
 import { slugify } from "./recipe.ts";
 
@@ -34,9 +35,21 @@ export function buildImportSql(recipes: ImportRecipe[]): string {
     }
 
     out.push(
-      `INSERT INTO recipes (slug, title, description, servings, minutes, image_key, is_favorite) VALUES (` +
-        [slug, sqlValue(r.title), sqlValue(r.description), sqlValue(r.servings), sqlValue(r.minutes), sqlValue(r.imageKey ?? null), sqlValue(r.favorite)].join(", ") +
-        `) ON CONFLICT(slug) DO UPDATE SET title = excluded.title, description = excluded.description, servings = excluded.servings, minutes = excluded.minutes, image_key = COALESCE(excluded.image_key, recipes.image_key), updated_at = datetime('now');`,
+      `INSERT INTO recipes (slug, title, description, servings, minutes, difficulty, notes, image_key, is_favorite) VALUES (` +
+        [
+          slug,
+          sqlValue(r.title),
+          sqlValue(r.description),
+          sqlValue(r.servings),
+          sqlValue(r.minutes),
+          sqlValue(r.difficulty),
+          sqlValue(r.notes),
+          sqlValue(r.imageKey ?? null),
+          sqlValue(r.favorite),
+        ].join(", ") +
+        `) ON CONFLICT(slug) DO UPDATE SET title = excluded.title, description = excluded.description, servings = excluded.servings, minutes = excluded.minutes, difficulty = excluded.difficulty, ` +
+        `notes = CASE WHEN excluded.notes <> '' THEN excluded.notes ELSE recipes.notes END, ` +
+        `image_key = COALESCE(excluded.image_key, recipes.image_key), updated_at = datetime('now');`,
     );
 
     out.push(`DELETE FROM ingredients WHERE recipe_id = ${recipeId};`);

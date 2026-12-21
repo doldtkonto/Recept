@@ -66,6 +66,25 @@ describe("buildImportSql", () => {
     expect(db.prepare("SELECT is_favorite, image_key FROM recipes").get()).toEqual({ is_favorite: 1, image_key: "recipes/lasagne-abc.png" });
   });
 
+  it("sparar svårighetsgrad och anteckningar", () => {
+    db.exec(buildImportSql([recipeSchema.parse({ ...lasagne, difficulty: "Medel", notes: "Mer vitlök!" })]));
+    expect(db.prepare("SELECT difficulty, notes FROM recipes").get()).toEqual({ difficulty: "Medel", notes: "Mer vitlök!" });
+  });
+
+  it("behåller egna anteckningar om importen saknar anteckningar", () => {
+    db.exec(buildImportSql([lasagne]));
+    db.exec("UPDATE recipes SET notes = 'Skrivet i appen'");
+    db.exec(buildImportSql([lasagne]));
+    expect(db.prepare("SELECT notes FROM recipes").get()).toEqual({ notes: "Skrivet i appen" });
+    db.exec(buildImportSql([recipeSchema.parse({ ...lasagne, notes: "Från importen" })]));
+    expect(db.prepare("SELECT notes FROM recipes").get()).toEqual({ notes: "Från importen" });
+  });
+
+  it("databasen avvisar okänd svårighetsgrad", () => {
+    db.exec(buildImportSql([lasagne]));
+    expect(() => db.exec("UPDATE recipes SET difficulty = 'Svår'")).toThrow(/CHECK/);
+  });
+
   it("delar kategorier mellan recept", () => {
     const soppa = recipeSchema.parse({ ...lasagne, slug: undefined, title: "Soppa", categories: ["middag"] });
     db.exec(buildImportSql([lasagne, soppa]));

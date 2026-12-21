@@ -83,6 +83,13 @@ body {
   }
 }
 
+/* Cormorant har gammaldags siffror som standard ("1" ser ut som "I"). Använd raka siffror. */
+@layer base {
+  .font-serif {
+    font-variant-numeric: lining-nums;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

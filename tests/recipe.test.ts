@@ -20,7 +20,7 @@ describe("slugify", () => {
 describe("recipeSchema", () => {
   it("fyller i standardvärden", () => {
     const r = recipeSchema.parse(minimal);
-    expect(r).toMatchObject({ slug: "pannkakor", servings: 4, minutes: null, description: "", categories: [], favorite: false });
+    expect(r).toMatchObject({ slug: "pannkakor", servings: 4, minutes: null, description: "", categories: [], favorite: false, difficulty: null, notes: "" });
   });
 
   it("trimmar text och gör tom enhet till null", () => {
@@ -46,6 +46,11 @@ describe("recipeSchema", () => {
     expect(msgs).toContain("ingredients › 0 › name: Ingrediensens namn saknas");
     expect(msgs).toContain("steps: Receptet behöver minst ett steg");
     expect(msgs.some((m) => m.startsWith("servings:"))).toBe(true);
+  });
+
+  it("godtar bara Enkel, Medel eller Avancerad som svårighetsgrad", () => {
+    expect(recipeSchema.parse({ ...minimal, difficulty: "Avancerad" }).difficulty).toBe("Avancerad");
+    expect(recipeSchema.safeParse({ ...minimal, difficulty: "Svår" }).success).toBe(false);
   });
 
   it("kräver minst en ingrediens", () => {
