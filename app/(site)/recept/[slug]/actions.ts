@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { scaleQuantity } from "@/lib/quantity";
-import { planShoppingAdditions, type ShoppingItem } from "@/lib/shopping";
+import { addShoppingItems } from "@/lib/shopping-db";
 
 function refresh(slug: string) {
   revalidatePath(`/recept/${slug}`);
@@ -46,23 +46,9 @@ export async function addToShoppingList(
   const chosen = ingredients.filter((i) => !wanted || wanted.has(i.id));
   if (!chosen.length) return { added: 0, error: "Inga ingredienser valda." };
 
-  const { results: existingRows } = await env.DB.prepare(
-    `SELECT id, name_key, quantity, unit, checked FROM shopping_items WHERE checked = 0`,
-  ).all<{ id: number; name_key: string; quantity: number | null; unit: string | null; checked: number }>();
-  const existing: ShoppingItem[] = existingRows.map((r) => ({ id: r.id, nameKey: r.name_key, quantity: r.quantity, unit: r.unit, checked: false }));
-
-  const plan = planShoppingAdditions(
-    existing,
+  await addShoppingItems(
     chosen.map((i) => ({ name: i.name, unit: i.unit, quantity: scaleQuantity(i.quantity, recipe.servings, servings) })),
   );
-
-  const statements = [
-    ...plan.updates.map((u) => env.DB.prepare(`UPDATE shopping_items SET quantity = ? WHERE id = ?`).bind(u.quantity, u.id)),
-    ...plan.inserts.map((i) =>
-      env.DB.prepare(`INSERT INTO shopping_items (name, name_key, quantity, unit) VALUES (?, ?, ?, ?)`).bind(i.name, i.nameKey, i.quantity, i.unit),
-    ),
-  ];
-  if (statements.length) await env.DB.batch(statements);
 
   revalidatePath("/inkopslista");
   return { added: chosen.length };

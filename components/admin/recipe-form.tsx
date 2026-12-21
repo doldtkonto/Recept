@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { saveRecipe } from "@/app/(site)/admin/actions";
 import { prepareImage } from "@/lib/client-image";
 import { parseQuantity, quantityToInput } from "@/lib/parse-quantity";
-import { DIFFICULTIES, slugify } from "@/lib/recipe-basics";
+import { DIFFICULTIES, UNITS, slugify } from "@/lib/recipe-basics";
 import { ArrowDownIcon, ArrowUpIcon, CloseIcon, ImageIcon, MinusIcon, PlusIcon } from "../icons";
 
 export type RecipeFormInitial = {
@@ -24,7 +24,6 @@ export type RecipeFormInitial = {
 type IngredientRow = { key: number; quantity: string; unit: string; name: string };
 type StepRow = { key: number; text: string };
 
-const UNITS = ["g", "hg", "kg", "ml", "cl", "dl", "l", "krm", "tsk", "msk", "st", "klyftor", "knippe", "burk", "paket", "nypa"];
 
 const panel = "rounded-[var(--radius-card)] border border-line/70 bg-panel px-5 py-6 sm:p-8";
 const heading = "font-serif text-[1.75rem] font-medium leading-none text-cream sm:text-[2rem]";
