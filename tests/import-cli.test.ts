@@ -1,0 +1,94 @@
+// Kör importskriptet på riktigt (via Wrangler) mot en tillfällig lokal D1/R2,
+// så att utvecklingsdatabasen inte påverkas.
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const wrangler = "node_modules/.bin/wrangler";
+const env = { ...process.env, WRANGLER_HIDE_BANNER: "true", CI: "true" };
+let dir: string;
+let state: string;
+
+function runImport(json: string) {
+  return spawnSync("node", ["scripts/import.ts", json, "--local", "--persist-to", state], { encoding: "utf8", env });
+}
+function query(sql: string) {
+  const out = execFileSync(wrangler, ["d1", "execute", "kokbok-db", "--local", "--persist-to", state, "--json", "--command", sql], { encoding: "utf8", env });
+  return JSON.parse(out)[0].results;
+}
+function r2Exists(key: string) {
+  return spawnSync(wrangler, ["r2", "object", "get", `kokbok-bilder/${key}`, "--local", "--persist-to", state, "--pipe"], { env }).status === 0;
+}
+function writeRecipes(recipes: unknown) {
+  const path = join(dir, "recept.json");
+  writeFileSync(path, JSON.stringify(recipes));
+  return path;
+}
+
+const base = {
+  title: "Testgryta",
+  categories: ["Middag"],
+  ingredients: [{ quantity: 2, unit: "dl", name: "grädde" }],
+  steps: ["Koka."],
+};
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "kokbok-test-"));
+  state = join(dir, "state");
+  copyFileSync("tests/fixtures/testbild.png", join(dir, "bild1.png"));
+  writeFileSync(join(dir, "bild2.png"), Buffer.concat([Buffer.from("annan"), Buffer.alloc(10)]));
+  execFileSync(wrangler, ["d1", "migrations", "apply", "kokbok-db", "--local", "--persist-to", state], { env, stdio: "ignore" });
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("npm run import", () => {
+  it("importerar recept med bild till D1 och R2", () => {
+    const res = runImport(writeRecipes([{ ...base, image: "bild1.png" }]));
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain("1 nya, 0 uppdaterade");
+    const [row] = query("SELECT title, image_key FROM recipes");
+    expect(row.title).toBe("Testgryta");
+    expect(row.image_key).toMatch(/^recipes\/testgryta-[0-9a-f]{12}\.png$/);
+    expect(r2Exists(row.image_key)).toBe(true);
+  });
+
+  it("samma import igen uppdaterar i stället för att duplicera", () => {
+    const res = runImport(writeRecipes([{ ...base, image: "bild1.png" }]));
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain("0 nya, 1 uppdaterade");
+    expect(query("SELECT COUNT(*) AS n FROM recipes")[0].n).toBe(1);
+    expect(query("SELECT COUNT(*) AS n FROM ingredients")[0].n).toBe(1);
+  });
+
+  it("ny bild ersätter och tar bort den gamla i R2", () => {
+    const oldKey = query("SELECT image_key FROM recipes")[0].image_key;
+    const res = runImport(writeRecipes([{ ...base, image: "bild2.png" }]));
+    expect(res.status, res.stderr).toBe(0);
+    const newKey = query("SELECT image_key FROM recipes")[0].image_key;
+    expect(newKey).not.toBe(oldKey);
+    expect(r2Exists(newKey)).toBe(true);
+    expect(r2Exists(oldKey)).toBe(false);
+  });
+
+  it("ogiltiga recept stoppar hela importen", () => {
+    const res = runImport(writeRecipes([{ ...base, title: "Nytt recept" }, { title: "Trasigt", ingredients: [], steps: ["x"] }]));
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("Importen avbröts, inget har sparats");
+    expect(res.stderr).toContain("recept 2 (Trasigt) › ingredients: Receptet behöver minst en ingrediens");
+    expect(query("SELECT COUNT(*) AS n FROM recipes")[0].n).toBe(1);
+  });
+
+  it("saknad bildfil ger tydligt fel", () => {
+    const res = runImport(writeRecipes([{ ...base, image: "finns-inte.jpg" }]));
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("bilden finns inte: finns-inte.jpg");
+  });
+
+  it("produktion kräver --yes", () => {
+    const res = spawnSync("node", ["scripts/import.ts", "x.json", "--remote"], { encoding: "utf8", env });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("kräver --yes");
+  });
+});

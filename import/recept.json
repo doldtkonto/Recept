@@ -1,0 +1,136 @@
+[
+  {
+    "title": "Klassisk lasagne",
+    "description": "Krämig lasagne med mustig köttfärssås och ostgratinerad yta.",
+    "servings": 6,
+    "minutes": 90,
+    "categories": ["Middag", "Pasta"],
+    "ingredients": [
+      { "quantity": 500, "unit": "g", "name": "nötfärs" },
+      { "quantity": 1, "unit": "st", "name": "gul lök" },
+      { "quantity": 2, "unit": "klyftor", "name": "vitlök" },
+      { "quantity": 800, "unit": "g", "name": "krossade tomater" },
+      { "quantity": 2, "unit": "msk", "name": "tomatpuré" },
+      { "quantity": 50, "unit": "g", "name": "smör" },
+      { "quantity": 0.75, "unit": "dl", "name": "vetemjöl" },
+      { "quantity": 7, "unit": "dl", "name": "mjölk" },
+      { "quantity": 12, "unit": "st", "name": "lasagneplattor" },
+      { "quantity": 2, "unit": "dl", "name": "riven ost" },
+      { "quantity": null, "unit": null, "name": "salt och peppar" }
+    ],
+    "steps": [
+      "Hacka lök och vitlök. Bryn färsen i en stor kastrull och fräs med löken.",
+      "Tillsätt krossade tomater och tomatpuré. Låt sjuda under lock i 20 minuter. Smaka av med salt och peppar.",
+      "Smält smöret, vispa ner mjölet och späd med mjölken under omrörning. Låt koka några minuter till en slät vit sås.",
+      "Varva köttfärssås, lasagneplattor och vit sås i en ugnsform. Avsluta med vit sås och strö över osten.",
+      "Gratinera i 200 °C i cirka 40 minuter. Låt vila 10 minuter innan servering."
+    ]
+  },
+  {
+    "title": "Kladdkaka",
+    "description": "Seg och chokladig – Sveriges mest älskade kaka.",
+    "servings": 8,
+    "minutes": 30,
+    "categories": ["Bakning", "Dessert"],
+    "ingredients": [
+      { "quantity": 100, "unit": "g", "name": "smör" },
+      { "quantity": 2, "unit": "st", "name": "ägg" },
+      { "quantity": 2.5, "unit": "dl", "name": "strösocker" },
+      { "quantity": 1.5, "unit": "dl", "name": "vetemjöl" },
+      { "quantity": 4, "unit": "msk", "name": "kakao" },
+      { "quantity": 1, "unit": "tsk", "name": "vaniljsocker" },
+      { "quantity": 1, "unit": "krm", "name": "salt" }
+    ],
+    "steps": [
+      "Sätt ugnen på 175 °C. Smörj och bröa en form med löstagbar kant.",
+      "Smält smöret och låt svalna något. Rör ner ägg och socker utan att vispa.",
+      "Blanda mjöl, kakao, vaniljsocker och salt och rör ner i smeten.",
+      "Häll i formen och grädda mitt i ugnen i cirka 15 minuter. Kakan ska vara kladdig i mitten."
+    ]
+  },
+  {
+    "title": "Krämig tomatsoppa",
+    "description": "Snabb vardagssoppa på krossade tomater, perfekt med ett gott bröd.",
+    "servings": 4,
+    "minutes": 25,
+    "categories": ["Soppa", "Vegetariskt"],
+    "ingredients": [
+      { "quantity": 1, "unit": "st", "name": "gul lök" },
+      { "quantity": 2, "unit": "klyftor", "name": "vitlök" },
+      { "quantity": 1, "unit": "msk", "name": "olivolja" },
+      { "quantity": 800, "unit": "g", "name": "krossade tomater" },
+      { "quantity": 5, "unit": "dl", "name": "grönsaksbuljong" },
+      { "quantity": 1, "unit": "dl", "name": "matlagningsgrädde" },
+      { "quantity": 1, "unit": "tsk", "name": "socker" },
+      { "quantity": null, "unit": null, "name": "färsk basilika" }
+    ],
+    "steps": [
+      "Hacka lök och vitlök och fräs mjukt i olivoljan.",
+      "Tillsätt tomater, buljong och socker. Låt sjuda i 15 minuter.",
+      "Mixa soppan slät, rör ner grädden och smaka av. Toppa med basilika."
+    ]
+  },
+  {
+    "title": "Pannkakor",
+    "description": "Tunna pannkakor som passar lika bra till lunch som efterrätt.",
+    "servings": 4,
+    "minutes": 30,
+    "categories": ["Vardag", "Vegetariskt"],
+    "ingredients": [
+      { "quantity": 2.5, "unit": "dl", "name": "vetemjöl" },
+      { "quantity": 6, "unit": "dl", "name": "mjölk" },
+      { "quantity": 3, "unit": "st", "name": "ägg" },
+      { "quantity": 0.5, "unit": "tsk", "name": "salt" },
+      { "quantity": 2, "unit": "msk", "name": "smör" }
+    ],
+    "steps": [
+      "Vispa mjöl och salt med hälften av mjölken till en slät smet.",
+      "Vispa i resten av mjölken och äggen. Låt smeten vila 10 minuter.",
+      "Smält smör i en stekpanna och stek tunna pannkakor på medelvärme."
+    ]
+  },
+  {
+    "title": "Ugnsbakad lax med citron och dill",
+    "description": "Enkel och elegant lax som är klar på en halvtimme.",
+    "servings": 4,
+    "minutes": 30,
+    "categories": ["Middag", "Fisk"],
+    "ingredients": [
+      { "quantity": 600, "unit": "g", "name": "laxfilé" },
+      { "quantity": 1, "unit": "st", "name": "citron" },
+      { "quantity": 1, "unit": "knippe", "name": "dill" },
+      { "quantity": 2, "unit": "msk", "name": "olivolja" },
+      { "quantity": 1, "unit": "kg", "name": "potatis" },
+      { "quantity": null, "unit": null, "name": "salt och peppar" }
+    ],
+    "steps": [
+      "Koka potatisen. Sätt ugnen på 200 °C.",
+      "Lägg laxen i en ugnsform, ringla över olivolja och krydda med salt och peppar.",
+      "Lägg citronskivor och dill över laxen och baka i ugnen i cirka 15 minuter.",
+      "Servera med potatisen och gärna en kall sås."
+    ]
+  },
+  {
+    "title": "Kycklinggryta med curry",
+    "description": "Mild och krämig gryta med kokosmjölk – en favorit i veckan.",
+    "servings": 4,
+    "minutes": 35,
+    "categories": ["Middag", "Vardag"],
+    "ingredients": [
+      { "quantity": 600, "unit": "g", "name": "kycklingfilé" },
+      { "quantity": 1, "unit": "st", "name": "gul lök" },
+      { "quantity": 2, "unit": "klyftor", "name": "vitlök" },
+      { "quantity": 1, "unit": "msk", "name": "curry" },
+      { "quantity": 4, "unit": "dl", "name": "kokosmjölk" },
+      { "quantity": 1, "unit": "st", "name": "röd paprika" },
+      { "quantity": 3, "unit": "dl", "name": "ris" },
+      { "quantity": 1, "unit": "msk", "name": "olivolja" }
+    ],
+    "steps": [
+      "Koka riset enligt anvisning på förpackningen.",
+      "Skär kycklingen i bitar och bryn i olivoljan. Lägg åt sidan.",
+      "Fräs hackad lök, vitlök och curry. Tillsätt paprika och kokosmjölk.",
+      "Lägg tillbaka kycklingen och låt sjuda i 10 minuter. Servera med riset."
+    ]
+  }
+]
