@@ -32,9 +32,9 @@ const input =
   "block w-full rounded-xl border bg-ink px-3.5 py-3 text-base text-cream outline-none transition-colors placeholder:text-muted/50 focus:border-brass/70";
 const border = (error?: string) => (error ? "border-brass-light/80" : "border-line");
 const iconButton =
-  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink hover:text-cream disabled:opacity-30 disabled:hover:bg-transparent";
+  "flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted sm:w-11 transition-colors hover:bg-ink hover:text-cream disabled:opacity-30 disabled:hover:bg-transparent";
 const addButton =
-  "mt-5 inline-flex items-center gap-2 rounded-full border border-line px-4 py-2.5 text-xs uppercase tracking-[0.16em] text-cream transition-colors hover:border-brass/60";
+  "mt-5 inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-xs uppercase tracking-[0.16em] text-cream transition-colors hover:border-brass/60";
 
 function FieldError({ id, error }: { id: string; error?: string }) {
   if (!error) return null;
@@ -423,7 +423,7 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggleCategory(c)}
-                  className={`rounded-full border px-4 py-2 text-sm transition-colors ${on ? "border-brass/70 bg-brass/10 text-cream" : "border-line text-muted hover:text-cream"}`}
+                  className={`min-h-11 rounded-full border px-4 text-sm transition-colors ${on ? "border-brass/70 bg-brass/10 text-cream" : "border-line text-muted hover:text-cream"}`}
                 >
                   {c}
                 </button>
@@ -600,15 +600,15 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
                   />
                   <FieldError id={`step-${row.key}-error`} error={sErr} />
                   <div className="mt-1 flex justify-end">
-                    <button type="button" className={iconButton} onClick={() => change(setSteps)(move(steps, i, -1))} disabled={i === 0} aria-label={`Flytta steg ${i + 1} upp`}>
+                    <button type="button" className={`${iconButton} w-11`} onClick={() => change(setSteps)(move(steps, i, -1))} disabled={i === 0} aria-label={`Flytta steg ${i + 1} upp`}>
                       <ArrowUpIcon size={17} />
                     </button>
-                    <button type="button" className={iconButton} onClick={() => change(setSteps)(move(steps, i, 1))} disabled={i === steps.length - 1} aria-label={`Flytta steg ${i + 1} ner`}>
+                    <button type="button" className={`${iconButton} w-11`} onClick={() => change(setSteps)(move(steps, i, 1))} disabled={i === steps.length - 1} aria-label={`Flytta steg ${i + 1} ner`}>
                       <ArrowDownIcon size={17} />
                     </button>
                     <button
                       type="button"
-                      className={iconButton}
+                      className={`${iconButton} w-11`}
                       onClick={() => change(setSteps)(steps.length > 1 ? steps.filter((r) => r.key !== row.key) : [{ key: key(), text: "" }])}
                       aria-label={`Ta bort steg ${i + 1}`}
                     >

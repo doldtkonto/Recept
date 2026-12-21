@@ -63,7 +63,7 @@ describe("formatQuantity", () => {
     const parse = (s: string) => {
       const glyphs: Record<string, number> = { "⅛": 1 / 8, "¼": 1 / 4, "⅓": 1 / 3, "⅜": 3 / 8, "½": 1 / 2, "⅝": 5 / 8, "⅔": 2 / 3, "¾": 3 / 4, "⅞": 7 / 8 };
       const m = s.match(/^(\d*)([⅛¼⅓⅜½⅝⅔¾⅞])$/);
-      return m ? Number(m[1] || 0) + glyphs[m[2]] : Number(s.replace(",", "."));
+      return m ? Number(m[1] || 0) + glyphs[m[2]] : Number(s.replace(/[\s\u00a0]/g, "").replace(",", "."));
     };
     for (const unit of ["g", "dl", "tsk", "kg"]) {
       for (const base of [0.0007, 0.004, 0.03, 0.125, 0.3, 0.75, 1, 1.5, 2.5, 7, 12.5, 50, 333, 800]) {
@@ -75,6 +75,13 @@ describe("formatQuantity", () => {
         }
       }
     }
+  });
+  it("tusentalsavgränsning med hårt mellanslag", () => {
+    expect(formatQuantity(2000, "g")).toBe("2\u00a0000");
+    expect(formatQuantity(12500, "g")).toBe("12\u00a0500");
+    expect(formatQuantity(1500.5, "g")).toBe("1\u00a0501");
+    expect(formatQuantity(999, "g")).toBe("999");
+    expect(formatAmount(2000, "g")).toBe("2\u00a0000 g");
   });
   it("heltal och saknad mängd", () => {
     expect(formatQuantity(500, "g")).toBe("500");

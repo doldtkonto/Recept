@@ -44,14 +44,14 @@ export default async function AdminPage() {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <Link href={`/recept/${r.slug}`} className="line-clamp-2 block font-serif text-xl leading-tight text-cream hover:text-brass-light sm:text-2xl">
+                  <Link href={`/recept/${r.slug}`} className="line-clamp-2 block py-2.5 font-serif text-xl leading-tight text-cream hover:text-brass-light sm:text-2xl">
                     {r.title}
                   </Link>
                   <p className="truncate text-xs uppercase tracking-[0.16em] text-muted">{r.categories.join(" · ") || "Ingen kategori"}</p>
                 </div>
                 <Link
                   href={`/admin/recept/${r.id}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-line px-3.5 py-2 text-xs uppercase tracking-[0.14em] text-cream transition-colors hover:border-brass/60"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-line px-3.5 text-xs uppercase tracking-[0.14em] text-cream transition-colors hover:border-brass/60"
                 >
                   <PenIcon size={15} />
                   <span className="hidden sm:inline">Redigera</span>

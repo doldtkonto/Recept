@@ -1,11 +1,304 @@
-# vinext app
+# Min kokbok
 
-This project was created with create-vinext-app.
+En privat digital kokbok för mina utvalda recept – med sökning, kategorier,
+portionsomräkning och en inköpslista som fungerar bra i mobilen.
 
-## Scripts
+Hela webbplatsen är skyddad med lösenord. Recepten hanteras helt via
+**Admin** på webbplatsen – ingen kod, JSON eller SQL behövs.
 
-- `pnpm run dev` starts the vinext dev server.
-- `pnpm run build` builds the Cloudflare Worker output.
-- `pnpm run start` starts the built Worker locally with Wrangler.
-- `pnpm run deploy` deploys the Cloudflare Worker.
+---
 
+## Del 1 – Använda kokboken
+
+### Logga in
+
+Öppna webbplatsen och skriv ditt lösenord. Du förblir inloggad i **2 timmar**,
+därefter får du logga in igen. Logga ut med ikonen uppe till höger.
+
+### Hitta recept
+
+- **Recept** (startsidan) visar alla recept med bild, kategori och tid.
+- Skriv i **sökfältet** för att söka på namn, beskrivning, kategori eller
+  ingrediens. Listan uppdateras medan du skriver. *Rensa* tar bort sökningen.
+- Tryck på en **kategori** (t.ex. *Middag*) för att bara visa de recepten.
+  *Alla* visar allt igen. Sökning och kategori kan kombineras.
+
+### Laga mat från ett recept
+
+- Receptsidan visar bild, beskrivning, tid, portioner och svårighetsgrad,
+  följt av **Ingredienser** och **Tillagning**.
+- Ändra **antal portioner** med − och +. Alla mängder räknas om direkt.
+  *Återställ* går tillbaka till receptets ursprungliga antal.
+- **Kryssrutorna** vid ingredienserna kan användas för att markera vad du vill
+  handla (eller vad du redan har plockat fram).
+
+### Inköpslistan
+
+- På receptsidan: **Lägg alla i inköpslistan** – eller markera några
+  ingredienser först och välj **Lägg N markerade i inköpslistan**.
+  Mängderna följer det antal portioner du har valt.
+- Lägger du till flera recept samlas allt i **en gemensam lista**. Samma vara
+  med samma enhet slås ihop (2 dl + 3 dl grädde = 5 dl). Olika enheter
+  (t.ex. *g* och *msk*) blir separata rader.
+- Under **Inköpslista** kan du skriva in **egna varor** i fältet överst, t.ex.
+  `2 dl grädde`, `1 1/2 l mjölk`, `3 ägg` eller bara `tandkräm`.
+- **Tryck på en vara** för att bocka av den – den flyttas ner under
+  *Avbockat*. Tryck igen för att ångra.
+- **×** tar bort en vara. **Rensa avbockade** tar bort allt du har handlat.
+  **Töm listan** tar bort allt (du får bekräfta först).
+- Är en vara redan avbockad och du lägger till ett nytt recept med samma vara,
+  blir det en ny rad – det du redan köpt räknas inte med.
+
+---
+
+## Del 2 – Hantera recept i Admin
+
+Välj **Admin** i menyn. Där finns två flikar: **Recept** och **Kategorier**.
+
+### Lägga till ett recept
+
+1. Gå till **Admin** och tryck **+ Nytt recept**.
+2. **Bild** – tryck *Välj bild* och välj ett foto (eller ta ett med mobilen).
+   Bilden förminskas automatiskt innan den laddas upp.
+3. **Grunduppgifter**
+   - **Titel** (obligatorisk), t.ex. *Mormors köttbullar*.
+   - **Beskrivning** – en eller ett par meningar om rätten.
+   - **Tid (minuter)** – total tid, t.ex. `45`. Visas som *45 min* eller *1 h 30 min*.
+   - **Portioner** – hur många portioner mängderna gäller för. Viktigt för att
+     portionsomräkningen ska bli rätt.
+   - **Svårighetsgrad** – *Ej angiven*, *Enkel*, *Medel* eller *Avancerad*.
+4. **Kategorier** – tryck på de kategorier som passar (flera går bra). Saknas
+   en kategori: skriv namnet i *Ny kategori* och tryck *Lägg till*.
+5. **Ingredienser** – en rad per ingrediens med *Mängd*, *Enhet* och
+   *Ingrediens*.
+   - Mängd kan skrivas som `2`, `1,5`, `1.5`, `1/2`, `1 1/2` eller `½`.
+   - Lämna mängd och enhet tomma för t.ex. *salt och peppar*.
+   - Enheten kan väljas ur förslagen (g, kg, dl, msk, tsk, krm, st …) eller
+     skrivas fritt.
+   - Tryck **Enter** i ingrediensfältet för att få en ny rad direkt.
+   - Pilarna flyttar en rad upp eller ner, **×** tar bort raden.
+6. **Tillagning** – ett fält per steg. *Lägg till steg* ger ett nytt.
+   Stegen numreras automatiskt och kan flyttas med pilarna.
+7. Tryck **Spara recept**. Du kommer direkt till det färdiga receptet.
+
+Saknas något (t.ex. titel eller ett steg) markeras fältet och inget sparas
+förrän det är rättat. Det du redan skrivit finns kvar.
+
+### Redigera ett recept
+
+- Öppna receptet och tryck **Redigera** längst ner – eller gå till **Admin**
+  och tryck på pennan vid receptet.
+- Ändra det du vill och tryck **Spara ändringar**.
+- Receptets adress ändras inte när du byter titel, så gamla länkar fungerar.
+- Stänger du fliken eller laddar om sidan med osparade ändringar frågar
+  webbläsaren först. Tryck alltid **Spara** innan du går vidare till en annan
+  sida i kokboken.
+
+### Ta bort ett recept
+
+- På receptsidan: **Ta bort** → **Ja, ta bort**. Eller i **Admin**:
+  papperskorgen vid receptet → **Ta bort**.
+- Receptet, dess ingredienser, steg och bild tas bort för gott.
+
+### Bilder
+
+- Format: **JPEG, PNG eller WebP** (mobilens kamera fungerar). Max 8 MB efter
+  förminskning – i praktiken räcker alla vanliga foton.
+- **Byta bild**: *Redigera* → *Byt bild* → *Spara ändringar*. Den gamla bilden
+  tas bort automatiskt.
+- **Ta bort bild**: *Redigera* → *Ta bort bild* → *Spara ändringar*.
+  Receptet visar då en diskret platshållare med receptets initial.
+- Bilder kontrolleras på servern: filer som inte är riktiga bilder avvisas.
+
+### Kategorier
+
+Under **Admin → Kategorier** kan du:
+
+- **Lägga till** en kategori (även innan något recept använder den).
+- **Byta namn** med pennan. Namnet ändras på alla recept som använder den.
+- **Ta bort** med papperskorgen. Recepten finns kvar – de tappar bara kategorin.
+
+På startsidan visas bara kategorier som används av minst ett recept.
+
+---
+
+## Del 3 – Teknisk information
+
+*Behövs inte för vardagligt bruk av kokboken.*
+
+### Teknik
+
+| Del | Val |
+|---|---|
+| Ramverk | Next.js-API via [vinext](https://github.com/cloudflare/vinext) (Vite), React, TypeScript |
+| Utseende | Tailwind CSS, Cormorant Garamond (lokalt typsnitt, inga externa anrop) |
+| Drift | Cloudflare Workers |
+| Databas | Cloudflare D1 (`DB`, databas `kokbok-db`) |
+| Bilder | Cloudflare R2 (`IMAGES`, bucket `kokbok-bilder`) |
+| Verktyg | Wrangler (`wrangler.jsonc`) |
+
+### Köra lokalt
+
+```bash
+npm install
+npm run set-password    # välj lösenord (sparas bara som hash i .dev.vars)
+npm run db:migrate      # skapar tabellerna i den lokala databasen
+npm run dev             # http://localhost:5173
+```
+
+Lokal databas och lokala bilder sparas i `.wrangler/state/` (ingår inte i git).
+
+### Kommandon
+
+| Kommando | Gör |
+|---|---|
+| `npm run dev` | Utvecklingsserver |
+| `npm run build` | Produktionsbygge till `dist/` |
+| `npm run start` | Kör produktionsbygget lokalt |
+| `npm test` | Alla tester (Vitest) |
+| `npm run typecheck` | Typkontroll |
+| `npm run set-password` | Sätt lösenord lokalt |
+| `npm run db:migrate` | Kör databasmigreringar lokalt |
+| `npm run types` | Uppdatera typer för bindningar efter ändring i `wrangler.jsonc` |
+| `npm run screenshots -- / /inkopslista` | Skärmbilder i mobil-, surfplatte- och datorstorlek (kräver `npm run dev`) |
+| `npm run import -- <fil.json> --local` | Valfri massimport (se nedan) |
+| `npm run deploy` | Bygg och deploya till Cloudflare (se *Driftsättning*) |
+
+### Projektstruktur
+
+```
+app/(site)/            sidor bakom inloggningen (recept, inköpslista, admin)
+app/logga-in/          inloggningssidan
+app/api/auth/          in- och utloggning
+app/bilder/            visar receptbilder från R2
+components/            gränssnittskomponenter
+lib/                   logik: databas, sökning, mängder, bilder, inloggning
+migrations/            databasmigreringar (D1)
+scripts/               set-password, import, screenshots
+tests/                 tester och testdata (tests/fixtures/)
+proxy.ts               kräver inloggning för hela webbplatsen
+```
+
+### Databas
+
+Tabeller: `recipes`, `categories`, `recipe_categories`, `ingredients`, `steps`,
+`shopping_items`. Migreringar i `migrations/` (0001 grundschema,
+0002 svårighetsgrad, 0003 tar bort kolumner som inte längre används).
+
+### Säkerhet
+
+- Lösenordet lagras bara som PBKDF2-hash (`PASSWORD_HASH`). Inloggningen sparas
+  i en signerad cookie (`HttpOnly`, `SameSite=Lax`, `Secure` över https) som
+  gäller i 2 timmar.
+- Alla sidor och API:er kräver inloggning (`proxy.ts`).
+- Säkerhetsrubriker på alla svar (`next.config.ts`): ingen inbäddning i andra
+  sajter, ingen typgissning, ingen indexering av sökmotorer, https-krav.
+- Bilder: filtypen kontrolleras från filens innehåll (JPEG/PNG/WebP, max 8 MB)
+  och serveras med strikta rubriker.
+
+### Testdata
+
+`tests/fixtures/exempelrecept.json` innehåller sex påhittade exempelrecept som
+**endast** används för utveckling och tester. De finns i den lokala
+databasen men importeras **aldrig** till produktion. Produktionsdatabasen
+startar tom.
+
+### Valfritt: massimport
+
+För att lägga in många recept på en gång finns `npm run import`. Det behövs
+inte för vanlig användning – recept läggs normalt in via Admin. Importen läser
+en JSON-fil i samma format som admin-formuläret och uppdaterar recept med
+samma titel i stället för att skapa dubbletter. Mot produktion krävs
+`--remote --yes`.
+
+### Känd varning
+
+`npm audit` visar 5 måttliga varningar. Alla kommer från `fflate` i
+`@vercel/og` (en del av vinext som skapar delningsbilder med `next/og`).
+Den funktionen används inte i kokboken. Varningen är medvetet accepterad;
+följ vinexts uppdateringar.
+
+---
+
+## Del 4 – Driftsättning (förberedd, inte genomförd)
+
+Följande steg är **inte** utförda. Varje steg mot Cloudflare görs först efter
+uttryckligt beslut.
+
+### 1. Logga in hos Cloudflare
+
+```bash
+npx wrangler login
+```
+
+### 2. Skapa databas och bildlagring
+
+```bash
+npx wrangler d1 create kokbok-db
+npx wrangler r2 bucket create kokbok-bilder
+```
+
+Kopiera `database_id` från utskriften till `wrangler.jsonc` (ersätt
+platshållaren `00000000-…`) och kör `npm run types`.
+
+### 3. Skapa tabellerna i produktion
+
+```bash
+npx wrangler d1 migrations apply kokbok-db --remote
+```
+
+### 4. Lösenord och sessionshemlighet
+
+```bash
+npx wrangler secret put PASSWORD_HASH --name kokbok
+npx wrangler secret put SESSION_SECRET --name kokbok
+```
+
+- `PASSWORD_HASH`: kör `npm run set-password` med det lösenord du vill ha i
+  produktion och klistra in värdet efter `PASSWORD_HASH=` i `.dev.vars`
+  (utan citattecken).
+- `SESSION_SECRET`: ett nytt slumpvärde, t.ex. från `openssl rand -base64 32`.
+  Använd inte samma som lokalt.
+
+### 5. Deploya
+
+```bash
+npm run deploy
+```
+
+Bygger och laddar upp. Webbplatsen nås först på `https://kokbok.<konto>.workers.dev`.
+
+### 6. Egen domän
+
+Domänen måste vara en aktiv zon i Cloudflare. I Cloudflare-panelen:
+**Workers & Pages → kokbok → Settings → Domains & Routes → Add → Custom Domain**.
+
+### 7. Skydd mot lösenordsgissning (förberett)
+
+Skapa en regel för begränsning av anrop i Cloudflare-panelen:
+**Security → Security rules → Create rule → Rate limiting rules**.
+
+| Inställning | Värde |
+|---|---|
+| Namn | Inloggning |
+| Om inkommande begäran matchar | *URI Path* **equals** `/api/auth/login` |
+| Räkna per | IP |
+| När antal begäranden överstiger | `5` per `10 seconds` |
+| Åtgärd | *Block* |
+| Varaktighet | `10 seconds` |
+
+Gratisplanen tillåter en sådan regel, bara sökväg som villkor, räkning per IP
+och perioden 10 sekunder. Inloggningen skickas alltid som POST till
+`/api/auth/login`, så regeln påverkar inget annat.
+
+### 8. Säkerhetskopior
+
+- **D1 Time Travel** är alltid påslaget: databasen kan återställas till valfri
+  minut de senaste **7 dagarna** (Workers Free) eller **30 dagarna**
+  (Workers Paid):
+  ```bash
+  npx wrangler d1 time-travel info kokbok-db
+  npx wrangler d1 time-travel restore kokbok-db --timestamp <tidpunkt>
+  ```
+- **Bilder i R2** omfattas inte av Time Travel. En borttagen bild kan inte
+  återställas – behåll gärna originalfotona i mobilen.

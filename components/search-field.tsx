@@ -65,7 +65,7 @@ export function SearchField({ initialQuery, category }: { initialQuery: string; 
             setValue("");
             navigate("");
           }}
-          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs uppercase tracking-[0.15em] text-muted hover:text-cream"
+          className="absolute right-1.5 top-1/2 flex h-11 -translate-y-1/2 items-center rounded-full px-4 text-xs uppercase tracking-[0.15em] text-muted hover:text-cream"
         >
           Rensa
         </button>

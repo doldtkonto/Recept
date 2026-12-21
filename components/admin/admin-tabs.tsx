@@ -5,7 +5,7 @@ export function AdminTabs({ active }: { active: "recept" | "kategorier" }) {
     <Link
       href={href}
       aria-current={on ? "page" : undefined}
-      className={`relative pb-3 text-xs uppercase tracking-[0.2em] transition-colors ${on ? "text-cream" : "text-muted hover:text-cream"}`}
+      className={`relative inline-flex min-h-11 items-center text-xs uppercase tracking-[0.2em] transition-colors ${on ? "text-cream" : "text-muted hover:text-cream"}`}
     >
       {text}
       <span className={`absolute inset-x-0 bottom-0 h-px bg-brass ${on ? "opacity-100" : "opacity-0"}`} />

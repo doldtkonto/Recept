@@ -27,7 +27,7 @@ export default async function RecipePage({ params }: { params: Params }) {
 
   return (
     <article>
-      <Link href="/" className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-muted transition-colors hover:text-cream">
+      <Link href="/" className="-my-2 inline-flex min-h-11 items-center gap-2 text-xs uppercase tracking-[0.18em] text-muted transition-colors hover:text-cream">
         <ArrowLeftIcon size={16} />
         Alla recept
       </Link>

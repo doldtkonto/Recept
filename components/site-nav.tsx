@@ -45,21 +45,21 @@ export function SiteNav() {
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative py-2 text-[0.8rem] uppercase tracking-[0.18em] transition-colors ${
+                  className={`relative inline-flex min-h-11 items-center text-[0.8rem] uppercase tracking-[0.18em] transition-colors ${
                     active ? "text-cream" : "text-muted hover:text-cream"
                   }`}
                 >
                   {label}
                   <span
-                    className={`absolute inset-x-0 -bottom-0.5 h-px bg-brass transition-opacity ${active ? "opacity-100" : "opacity-0"}`}
+                    className={`absolute inset-x-0 bottom-1.5 h-px bg-brass transition-opacity ${active ? "opacity-100" : "opacity-0"}`}
                   />
                 </Link>
               );
             })}
-            <LogoutButton className="-mr-2 rounded-full p-2 text-muted transition-colors hover:text-brass" />
+            <LogoutButton className="-mr-3 rounded-full p-3 text-muted transition-colors hover:text-brass" />
           </nav>
 
-          <LogoutButton formClassName="md:hidden" className="-mr-2 rounded-full p-2 text-muted transition-colors hover:text-brass" />
+          <LogoutButton formClassName="md:hidden" className="-mr-3 rounded-full p-3 text-muted transition-colors hover:text-brass" />
         </div>
       </header>
 

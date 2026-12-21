@@ -26,8 +26,9 @@ const FRACTIONS: [number, string][] = [
 // Enheter där bråk är naturliga (dl, msk …). För vikt och volym i ml/g visas decimaler.
 const FRACTION_UNITS = new Set(["dl", "l", "msk", "tsk", "krm", "st", "kopp", "koppar", "klyfta", "klyftor", "knippe", "burk", "burkar", "paket", "nypa", "skivor", "skiva"]);
 
+/** Svensk formatering: decimalkomma och tusentalsavgränsning med hårt mellanslag (2 000). */
 function decimal(value: number, maxDecimals: number): string {
-  return value.toLocaleString("sv-SE", { maximumFractionDigits: maxDecimals, useGrouping: false });
+  return value.toLocaleString("sv-SE", { maximumFractionDigits: maxDecimals });
 }
 
 /**
@@ -43,10 +44,10 @@ function decimalsFor(value: number): number {
   return Math.max(2, Math.floor(-Math.log10(value)) + 3);
 }
 
-/** "¾", "1½", "⅛", "2", "0,35", "0,0175", "333" – läsbart utan att små mängder förvanskas. */
+/** "¾", "1½", "⅛", "2", "0,35", "0,0175", "333", "2 000" – läsbart utan att små mängder förvanskas. */
 export function formatQuantity(value: number | null, unit: string | null): string {
   if (value == null) return "";
-  if (Number.isInteger(value)) return String(value);
+  if (Number.isInteger(value)) return decimal(value, 0);
 
   const useFractions = unit == null || FRACTION_UNITS.has(unit.toLowerCase());
   if (useFractions) {

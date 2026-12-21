@@ -31,7 +31,7 @@ export function CategoryFilter({
                 href={href(c.slug, query)}
                 scroll={false}
                 aria-current={isActive ? "page" : undefined}
-                className={`block rounded-full border px-4 py-2 text-sm transition-colors ${
+                className={`flex min-h-11 items-center rounded-full border px-4 text-sm transition-colors ${
                   isActive ? "border-brass/70 bg-brass/10 text-cream" : "border-line text-muted hover:border-muted/50 hover:text-cream"
                 }`}
               >

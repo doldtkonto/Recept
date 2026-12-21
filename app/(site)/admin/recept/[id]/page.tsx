@@ -16,7 +16,7 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link href="/admin" className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-muted hover:text-cream">
+      <Link href="/admin" className="-my-2 inline-flex min-h-11 items-center gap-2 text-xs uppercase tracking-[0.18em] text-muted hover:text-cream">
         <ArrowLeftIcon size={16} />
         Admin
       </Link>

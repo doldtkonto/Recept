@@ -7,7 +7,7 @@ import { PenIcon, PlusIcon, TrashIcon } from "../icons";
 
 const input =
   "block w-full rounded-xl border border-line bg-ink px-3.5 py-2.5 text-base text-cream outline-none transition-colors placeholder:text-muted/50 focus:border-brass/70";
-const small = "rounded-full px-3 py-2 text-xs uppercase tracking-[0.14em] transition-colors disabled:opacity-60";
+const small = "min-h-11 rounded-full px-3 text-xs uppercase tracking-[0.14em] transition-colors disabled:opacity-60";
 
 function CategoryItem({ category }: { category: CategoryRow }) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
@@ -72,10 +72,10 @@ function CategoryItem({ category }: { category: CategoryRow }) {
             </div>
           ) : (
             <>
-              <button type="button" onClick={() => setMode("edit")} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-ink hover:text-cream" aria-label={`Byt namn på ${category.name}`} title="Byt namn">
+              <button type="button" onClick={() => setMode("edit")} className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-ink hover:text-cream" aria-label={`Byt namn på ${category.name}`} title="Byt namn">
                 <PenIcon size={18} />
               </button>
-              <button type="button" onClick={() => setMode("delete")} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-ink hover:text-cream" aria-label={`Ta bort ${category.name}`} title="Ta bort">
+              <button type="button" onClick={() => setMode("delete")} className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-ink hover:text-cream" aria-label={`Ta bort ${category.name}`} title="Ta bort">
                 <TrashIcon size={18} />
               </button>
             </>

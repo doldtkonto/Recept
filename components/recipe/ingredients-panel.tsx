@@ -35,7 +35,7 @@ export function IngredientsPanel({ slug, baseServings, ingredients }: { slug: st
     });
 
   const stepButton =
-    "flex h-9 w-9 items-center justify-center rounded-full border border-line text-cream transition-colors hover:border-brass/70 hover:text-brass disabled:opacity-35 disabled:hover:border-line disabled:hover:text-cream";
+    "flex h-11 w-11 items-center justify-center rounded-full border border-line text-cream transition-colors hover:border-brass/70 hover:text-brass disabled:opacity-35 disabled:hover:border-line disabled:hover:text-cream";
 
   return (
     <section aria-labelledby="ingredienser" className="rounded-[var(--radius-card)] border border-line/70 bg-panel px-5 py-6 sm:p-8">

@@ -17,6 +17,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ key
       "content-type": object.httpMetadata?.contentType ?? "application/octet-stream",
       "cache-control": "private, max-age=31536000, immutable",
       etag: object.httpEtag,
+      // Bilden visas bara som bild: ingen typgissning, inga skript, ingen inbäddning.
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
     },
   });
 }

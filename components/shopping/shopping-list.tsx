@@ -193,7 +193,7 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
                 className="flex w-full flex-wrap items-center gap-3 rounded-[var(--radius-card)] border border-brass/40 bg-panel p-4 sm:w-auto sm:rounded-full sm:py-1.5 sm:pl-5 sm:pr-1.5"
               >
                 <span className="text-sm text-cream">Ta bort alla {optimistic.length} varor?</span>
-                <button type="button" onClick={() => setConfirmClear(false)} className="rounded-full px-4 py-2 text-xs uppercase tracking-[0.14em] text-muted hover:text-cream">
+                <button type="button" onClick={() => setConfirmClear(false)} className="min-h-11 rounded-full px-4 text-xs uppercase tracking-[0.14em] text-muted hover:text-cream">
                   Avbryt
                 </button>
                 <button
@@ -202,7 +202,7 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
                     setConfirmClear(false);
                     run({ type: "clearAll" }, () => clearAll());
                   }}
-                  className="inline-flex items-center gap-2 rounded-full border border-brass px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-brass-light transition-colors hover:bg-brass/15"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brass px-4 text-xs font-semibold uppercase tracking-[0.14em] text-brass-light transition-colors hover:bg-brass/15"
                 >
                   <TrashIcon size={15} />
                   Ja, töm listan
