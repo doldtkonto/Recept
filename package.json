@@ -40,5 +40,8 @@
     "set-password": "node scripts/set-password.ts",
     "screenshots": "node scripts/screenshots.ts",
     "security-check": "node scripts/security-check.ts"
+  },
+  "overrides": {
+    "fflate": "0.7.5"
   }
 }

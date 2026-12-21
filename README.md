@@ -254,12 +254,13 @@ en JSON-fil i samma format som admin-formuläret och uppdaterar recept med
 samma titel i stället för att skapa dubbletter. Mot produktion krävs
 `--remote --yes`.
 
-### Känd varning
+### Dependency-säkerhet
 
-`npm audit` visar 5 måttliga varningar. Alla kommer från `fflate` i
-`@vercel/og` (en del av vinext som skapar delningsbilder med `next/og`).
-Den funktionen används inte i kokboken. Varningen är medvetet accepterad;
-följ vinexts uppdateringar.
+`fflate` används indirekt av `@vercel/og` via vinext. Projektet låser den
+transitiva dependency-versionen till den korrigerade `0.7.5` i `package.json`,
+eftersom äldre versioner kan fastna vid tolkning av felaktiga ZIP64-arkiv.
+Ta inte bort låsningen förrän vinexts dependency-kedja använder en korrigerad
+version. Kontrollera med `npm audit` efter dependency-uppdateringar.
 
 ---
 

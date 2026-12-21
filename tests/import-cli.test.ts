@@ -46,7 +46,7 @@ beforeAll(() => {
   copyFileSync("tests/fixtures/testbild.png", join(dir, "bild1.png"));
   writeFileSync(join(dir, "bild2.png"), Buffer.concat([Buffer.from("annan"), Buffer.alloc(10)]));
   execFileSync(wrangler, ["d1", "migrations", "apply", "kokbok-db", "--local", "--persist-to", state], { env, stdio: "ignore" });
-});
+}, 60_000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("npm run import", () => {
