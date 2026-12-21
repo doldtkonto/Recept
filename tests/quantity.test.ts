@@ -14,7 +14,11 @@ describe("scaleQuantity", () => {
   });
   it("inget flyttalsbrus", () => {
     expect(scaleQuantity(0.1, 3, 9)).toBe(0.3);
-    expect(scaleQuantity(1, 3, 1)).toBe(0.3333);
+    expect(scaleQuantity(1, 3, 1)).toBe(0.3333333333);
+  });
+  it("små mängder avrundas aldrig bort", () => {
+    expect(scaleQuantity(0.0005, 10, 1)).toBe(0.00005);
+    expect(scaleQuantity(0.25, 8, 1)).toBe(0.03125);
   });
   it("tillbaka till ursprunget ger exakt originalet", () => {
     expect(scaleQuantity(scaleQuantity(2.5, 4, 8), 8, 4)).toBe(2.5);
@@ -36,6 +40,41 @@ describe("formatQuantity", () => {
   });
   it("udda bråk visas som decimaler", () => {
     expect(formatQuantity(0.15, "dl")).toBe("0,15");
+    expect(formatQuantity(1.1666666667, "dl")).toBe("1,17");
+  });
+  it("åttondelar", () => {
+    expect(formatQuantity(0.125, "tsk")).toBe("⅛");
+    expect(formatQuantity(1.375, "dl")).toBe("1⅜");
+  });
+  it("bråk används bara när värdet är exakt, aldrig som avrundning", () => {
+    expect(formatQuantity(0.26, "tsk")).toBe("0,26"); // inte ¼
+    expect(formatQuantity(0.49, "dl")).toBe("0,49"); // inte ½
+  });
+  it("små mängder visas med tillräcklig precision, aldrig som 0", () => {
+    expect(formatQuantity(0.004, "kg")).toBe("0,004");
+    expect(formatQuantity(0.0833333333, "tsk")).toBe("0,0833");
+    expect(formatQuantity(0.03125, "krm")).toBe("0,0313");
+    expect(formatQuantity(0.0175, "kg")).toBe("0,0175");
+    expect(formatQuantity(0.35, "dl")).toBe("0,35");
+    expect(formatQuantity(0.00005, "kg")).toBe("0,00005");
+    expect(formatQuantity(2.5, "g")).toBe("2,5");
+  });
+  it("visad mängd avviker högst 0,5 % från verkligt värde", () => {
+    const parse = (s: string) => {
+      const glyphs: Record<string, number> = { "⅛": 1 / 8, "¼": 1 / 4, "⅓": 1 / 3, "⅜": 3 / 8, "½": 1 / 2, "⅝": 5 / 8, "⅔": 2 / 3, "¾": 3 / 4, "⅞": 7 / 8 };
+      const m = s.match(/^(\d*)([⅛¼⅓⅜½⅝⅔¾⅞])$/);
+      return m ? Number(m[1] || 0) + glyphs[m[2]] : Number(s.replace(",", "."));
+    };
+    for (const unit of ["g", "dl", "tsk", "kg"]) {
+      for (const base of [0.0007, 0.004, 0.03, 0.125, 0.3, 0.75, 1, 1.5, 2.5, 7, 12.5, 50, 333, 800]) {
+        for (const [from, to] of [[4, 1], [4, 3], [6, 4], [3, 7], [8, 5], [2, 9]]) {
+          const value = scaleQuantity(base, from, to)!;
+          const shown = parse(formatQuantity(value, unit));
+          expect(shown, `${base} ${unit} ${from}→${to}: ${value} visas som ${formatQuantity(value, unit)}`).toBeGreaterThan(0);
+          expect(Math.abs(shown - value) / value).toBeLessThanOrEqual(0.005 + 1e-9);
+        }
+      }
+    }
   });
   it("heltal och saknad mängd", () => {
     expect(formatQuantity(500, "g")).toBe("500");

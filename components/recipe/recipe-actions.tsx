@@ -39,7 +39,7 @@ export function RecipeActions({ slug, title, isFavorite }: { slug: string; title
           Ta bort
         </button>
       ) : (
-        <div role="alertdialog" aria-label={`Ta bort ${title}?`} className="flex flex-wrap items-center gap-3 rounded-full border border-line/70 py-1.5 pl-5 pr-1.5">
+        <div role="alertdialog" aria-label={`Ta bort ${title}?`} className="flex w-full flex-wrap items-center gap-3 rounded-[var(--radius-card)] border border-brass/40 bg-panel p-4 sm:w-auto sm:rounded-full sm:py-1.5 sm:pl-5 sm:pr-1.5">
           <span className="text-sm text-cream">Ta bort receptet för gott?</span>
           <button type="button" onClick={() => setConfirming(false)} disabled={deleting} className="rounded-full px-4 py-2 text-xs uppercase tracking-[0.14em] text-muted hover:text-cream">
             Avbryt
@@ -48,8 +48,9 @@ export function RecipeActions({ slug, title, isFavorite }: { slug: string; title
             type="button"
             disabled={deleting}
             onClick={() => startDelete(() => deleteRecipe(slug))}
-            className="rounded-full bg-[#7a3b2e] px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-cream transition-colors hover:bg-[#8c4435] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-full border border-brass px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-brass-light transition-colors hover:bg-brass/15 disabled:opacity-60"
           >
+            <TrashIcon size={15} />
             {deleting ? "Tar bort …" : "Ja, ta bort"}
           </button>
         </div>

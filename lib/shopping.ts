@@ -15,7 +15,8 @@ export function normalizeUnit(unit: string | null | undefined): string | null {
   return u ? u : null;
 }
 
-const round = (n: number) => Math.round(n * 10000) / 10000;
+// Tar bort flyttalsbrus utan att avrunda bort små mängder (samma som i quantity.ts).
+const round = (n: number) => Number(n.toPrecision(10));
 
 export type ShoppingPlan = {
   updates: { id: number; quantity: number }[];
