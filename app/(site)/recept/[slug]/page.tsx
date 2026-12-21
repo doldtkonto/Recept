@@ -91,7 +91,7 @@ export default async function RecipePage({ params }: { params: Params }) {
 
       {/* 7. Åtgärder */}
       <div className="mt-8 border-t border-line/60 pt-8 md:mt-10">
-        <RecipeActions slug={recipe.slug} title={recipe.title} />
+        <RecipeActions id={recipe.id} slug={recipe.slug} title={recipe.title} />
       </div>
     </article>
   );

@@ -1,18 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { deleteRecipe } from "@/app/(site)/recept/[slug]/actions";
-import { TrashIcon } from "../icons";
+import { PenIcon, TrashIcon } from "../icons";
 
 const pill =
   "inline-flex items-center gap-2.5 rounded-full border px-5 py-3 text-[0.78rem] font-medium uppercase tracking-[0.14em] transition-colors disabled:opacity-60";
 
-export function RecipeActions({ slug, title }: { slug: string; title: string }) {
+export function RecipeActions({ id, slug, title }: { id: number; slug: string; title: string }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDelete] = useTransition();
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      <Link href={`/admin/recept/${id}`} className={`${pill} border-line text-cream hover:border-brass/60`}>
+        <span className="text-brass">
+          <PenIcon size={18} />
+        </span>
+        Redigera
+      </Link>
       {!confirming ? (
         <button type="button" onClick={() => setConfirming(true)} className={`${pill} border-line text-muted hover:border-muted/60 hover:text-cream`}>
           <TrashIcon size={18} />

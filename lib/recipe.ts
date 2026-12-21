@@ -1,18 +1,9 @@
 // Delat receptformat: används av både admin-formuläret och importskriptet,
 // så att recept blir likadana oavsett hur de kommer in.
 import { z } from "zod";
+import { DIFFICULTIES, slugify } from "./recipe-basics.ts";
 
-/** Gör en URL-vänlig slug av en titel: "Kladdkaka med grädde" → "kladdkaka-med-gradde". */
-export function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[åä]/g, "a")
-    .replace(/ö/g, "o")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "") // övriga accenter: é → e
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
+export { DIFFICULTIES, slugify, type Difficulty } from "./recipe-basics.ts";
 
 const trimmedText = (field: string, max: number) =>
   z
@@ -32,9 +23,6 @@ export const ingredientSchema = z.object({
     .transform((u) => (u ? u : null)),
   name: trimmedText("Ingrediensens namn", 120),
 });
-
-export const DIFFICULTIES = ["Enkel", "Medel", "Avancerad"] as const;
-export type Difficulty = (typeof DIFFICULTIES)[number];
 
 export const recipeSchema = z
   .object({

@@ -61,10 +61,18 @@ export type RecipeDetail = {
 };
 
 export async function getRecipe(slug: string): Promise<RecipeDetail | null> {
+  return loadRecipe("slug = ?", slug);
+}
+
+export async function getRecipeById(id: number): Promise<RecipeDetail | null> {
+  return loadRecipe("id = ?", id);
+}
+
+async function loadRecipe(where: "slug = ?" | "id = ?", value: string | number): Promise<RecipeDetail | null> {
   const recipe = await env.DB.prepare(
-    `SELECT id, slug, title, description, servings, minutes, difficulty, image_key FROM recipes WHERE slug = ?`,
+    `SELECT id, slug, title, description, servings, minutes, difficulty, image_key FROM recipes WHERE ${where}`,
   )
-    .bind(slug)
+    .bind(value)
     .first<{
       id: number;
       slug: string;
@@ -98,6 +106,37 @@ export async function getRecipe(slug: string): Promise<RecipeDetail | null> {
     ingredients: ingredients.results as RecipeDetail["ingredients"],
     steps: (steps.results as { text: string }[]).map((s) => s.text),
   };
+}
+
+export type AdminRecipeRow = { id: number; slug: string; title: string; imageKey: string | null; categories: string[]; updatedAt: string };
+
+export async function getAdminRecipes(): Promise<AdminRecipeRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT r.id, r.slug, r.title, r.image_key, r.updated_at,
+       (SELECT json_group_array(c.name) FROM recipe_categories rc JOIN categories c ON c.id = rc.category_id WHERE rc.recipe_id = r.id) AS categories
+     FROM recipes r`,
+  ).all<{ id: number; slug: string; title: string; image_key: string | null; updated_at: string; categories: string }>();
+  return results
+    .map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      title: r.title,
+      imageKey: r.image_key,
+      updatedAt: r.updated_at,
+      categories: (JSON.parse(r.categories) as string[]).sort((a, b) => a.localeCompare(b, "sv")),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title, "sv"));
+}
+
+export type CategoryRow = { id: number; name: string; slug: string; recipeCount: number };
+
+export async function getAllCategories(): Promise<CategoryRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT c.id, c.name, c.slug, (SELECT COUNT(*) FROM recipe_categories rc WHERE rc.category_id = c.id) AS recipe_count FROM categories c`,
+  ).all<{ id: number; name: string; slug: string; recipe_count: number }>();
+  return results
+    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, recipeCount: c.recipe_count }))
+    .sort((a, b) => a.name.localeCompare(b.name, "sv"));
 }
 
 export type ShoppingRow = { id: number; name: string; quantity: number | null; unit: string | null; checked: boolean };
