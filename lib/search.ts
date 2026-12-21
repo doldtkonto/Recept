@@ -7,7 +7,6 @@ export type RecipeSummary = {
   description: string;
   minutes: number | null;
   imageKey: string | null;
-  isFavorite: boolean;
   categories: { name: string; slug: string }[];
   /** Ingrediensnamn, för sökning. */
   ingredientNames: string[];

@@ -33,18 +33,6 @@ export function BookIcon(props: IconProps) {
   );
 }
 
-/** Hjärta – Favoriter */
-export function HeartIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
-  return (
-    <Icon {...props}>
-      <path
-        fill={filled ? "currentColor" : "none"}
-        d="M12 19.5s-7.25-4.35-7.25-9.6A4.15 4.15 0 0 1 12 7.35a4.15 4.15 0 0 1 7.25 2.55c0 5.25-7.25 9.6-7.25 9.6Z"
-      />
-    </Icon>
-  );
-}
-
 /** Lista med bockar – Inköpslista */
 export function ListIcon(props: IconProps) {
   return (
@@ -154,16 +142,6 @@ export function ArrowLeftIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M19 12H5.5M10.5 6.5 5 12l5.5 5.5" />
-    </Icon>
-  );
-}
-
-/** Anteckningsblock – Egna anteckningar */
-export function NoteIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M6.75 4.75h10.5a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5H6.75a1.5 1.5 0 0 1-1.5-1.5V6.25a1.5 1.5 0 0 1 1.5-1.5Z" />
-      <path d="M8.75 9h6.5M8.75 12.25h6.5M8.75 15.5h4" />
     </Icon>
   );
 }

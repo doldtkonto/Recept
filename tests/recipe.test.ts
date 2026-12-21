@@ -20,7 +20,7 @@ describe("slugify", () => {
 describe("recipeSchema", () => {
   it("fyller i standardvärden", () => {
     const r = recipeSchema.parse(minimal);
-    expect(r).toMatchObject({ slug: "pannkakor", servings: 4, minutes: null, description: "", categories: [], favorite: false, difficulty: null, notes: "" });
+    expect(r).toMatchObject({ slug: "pannkakor", servings: 4, minutes: null, description: "", categories: [], difficulty: null });
   });
 
   it("trimmar text och gör tom enhet till null", () => {

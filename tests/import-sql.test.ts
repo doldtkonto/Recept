@@ -59,25 +59,22 @@ describe("buildImportSql", () => {
     expect(count("recipe_categories")).toBe(1);
   });
 
-  it("behåller favoritmarkering och bild vid ny import utan bild", () => {
+  it("behåller bild vid ny import utan bild", () => {
     db.exec(buildImportSql([{ ...lasagne, imageKey: "recipes/lasagne-abc.png" }]));
-    db.exec("UPDATE recipes SET is_favorite = 1");
     db.exec(buildImportSql([lasagne]));
-    expect(db.prepare("SELECT is_favorite, image_key FROM recipes").get()).toEqual({ is_favorite: 1, image_key: "recipes/lasagne-abc.png" });
+    expect(db.prepare("SELECT image_key FROM recipes").get()).toEqual({ image_key: "recipes/lasagne-abc.png" });
   });
 
-  it("sparar svårighetsgrad och anteckningar", () => {
-    db.exec(buildImportSql([recipeSchema.parse({ ...lasagne, difficulty: "Medel", notes: "Mer vitlök!" })]));
-    expect(db.prepare("SELECT difficulty, notes FROM recipes").get()).toEqual({ difficulty: "Medel", notes: "Mer vitlök!" });
+  it("sparar svårighetsgrad", () => {
+    db.exec(buildImportSql([recipeSchema.parse({ ...lasagne, difficulty: "Medel" })]));
+    expect(db.prepare("SELECT difficulty FROM recipes").get()).toEqual({ difficulty: "Medel" });
   });
 
-  it("behåller egna anteckningar om importen saknar anteckningar", () => {
-    db.exec(buildImportSql([lasagne]));
-    db.exec("UPDATE recipes SET notes = 'Skrivet i appen'");
-    db.exec(buildImportSql([lasagne]));
-    expect(db.prepare("SELECT notes FROM recipes").get()).toEqual({ notes: "Skrivet i appen" });
-    db.exec(buildImportSql([recipeSchema.parse({ ...lasagne, notes: "Från importen" })]));
-    expect(db.prepare("SELECT notes FROM recipes").get()).toEqual({ notes: "Från importen" });
+  it("schemat saknar favoriter och anteckningar", () => {
+    const columns = (db.prepare("PRAGMA table_info(recipes)").all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toContain("difficulty");
+    expect(columns).not.toContain("is_favorite");
+    expect(columns).not.toContain("notes");
   });
 
   it("databasen avvisar okänd svårighetsgrad", () => {

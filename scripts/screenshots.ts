@@ -1,6 +1,6 @@
 // Lokala skärmbilder i mobil-, surfplatte- och datorstorlek (endast utveckling).
 //
-//   npm run screenshots -- / /favoriter /logga-in
+//   npm run screenshots -- / /inkopslista /logga-in
 //
 // Kräver att utvecklingsservern körs (npm run dev). Loggar in genom att signera en
 // sessionscookie med SESSION_SECRET från .dev.vars – lösenordet behövs inte.

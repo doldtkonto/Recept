@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookIcon, HeartIcon, ListIcon, LogoutIcon, PenIcon } from "./icons";
+import { BookIcon, ListIcon, LogoutIcon, PenIcon } from "./icons";
 
 const items = [
   { href: "/", label: "Recept", Icon: BookIcon },
-  { href: "/favoriter", label: "Favoriter", Icon: HeartIcon },
   { href: "/inkopslista", label: "Inköpslista", Icon: ListIcon },
   { href: "/admin", label: "Admin", Icon: PenIcon },
 ] as const;
@@ -69,7 +68,7 @@ export function SiteNav() {
         aria-label="Huvudmeny"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-ink/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-4">
+        <ul className="mx-auto grid max-w-md grid-cols-3">
           {items.map(({ href, label, Icon }) => {
             const active = isActive(pathname, href);
             return (

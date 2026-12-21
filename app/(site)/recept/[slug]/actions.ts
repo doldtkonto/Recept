@@ -9,21 +9,6 @@ import { planShoppingAdditions, type ShoppingItem } from "@/lib/shopping";
 function refresh(slug: string) {
   revalidatePath(`/recept/${slug}`);
   revalidatePath("/");
-  revalidatePath("/favoriter");
-}
-
-export async function toggleFavorite(slug: string): Promise<void> {
-  await env.DB.prepare(`UPDATE recipes SET is_favorite = 1 - is_favorite WHERE slug = ?`).bind(slug).run();
-  refresh(slug);
-}
-
-export async function saveNotes(slug: string, notes: string): Promise<{ error?: string }> {
-  const text = String(notes ?? "").trim();
-  if (text.length > 5000) return { error: "Anteckningarna är för långa (max 5000 tecken)." };
-  const res = await env.DB.prepare(`UPDATE recipes SET notes = ?, updated_at = datetime('now') WHERE slug = ?`).bind(text, slug).run();
-  if (!res.meta.changes) return { error: "Receptet hittades inte." };
-  refresh(slug);
-  return {};
 }
 
 export async function deleteRecipe(slug: string): Promise<void> {

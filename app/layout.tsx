@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Min kokbok",
-  description: "Mina utvalda recept, favoriter och inköpslista.",
+  description: "Mina utvalda recept och inköpslista.",
   robots: { index: false, follow: false },
 };
 

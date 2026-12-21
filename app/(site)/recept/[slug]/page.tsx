@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { ArrowLeftIcon, ClockIcon, LevelIcon, ServingsIcon } from "@/components/icons";
 import { RecipeImagePlaceholder } from "@/components/recipe-card";
 import { IngredientsPanel } from "@/components/recipe/ingredients-panel";
-import { NotesPanel } from "@/components/recipe/notes-panel";
 import { RecipeActions } from "@/components/recipe/recipe-actions";
 import { getRecipe, imageUrl } from "@/lib/db";
 import { formatMinutes } from "@/lib/format";
@@ -90,14 +89,9 @@ export default async function RecipePage({ params }: { params: Params }) {
         </section>
       </div>
 
-      {/* 7. Egna anteckningar */}
-      <div className="mt-8 md:mt-10">
-        <NotesPanel slug={recipe.slug} initialNotes={recipe.notes} />
-      </div>
-
-      {/* 8. Åtgärder */}
+      {/* 7. Åtgärder */}
       <div className="mt-8 border-t border-line/60 pt-8 md:mt-10">
-        <RecipeActions slug={recipe.slug} title={recipe.title} isFavorite={recipe.isFavorite} />
+        <RecipeActions slug={recipe.slug} title={recipe.title} />
       </div>
     </article>
   );

@@ -1,8 +1,6 @@
 // Bygger SQL för att importera (eller uppdatera) recept i D1.
 // Recept identifieras med sin slug: finns den redan uppdateras receptet
-// i stället för att det dupliceras. Favoritmarkering som gjorts i appen
-// skrivs aldrig över av en import, och egna anteckningar skrivs bara över
-// om importen innehåller nya anteckningar.
+// i stället för att det dupliceras.
 import type { Recipe } from "./recipe.ts";
 import { slugify } from "./recipe.ts";
 
@@ -35,7 +33,7 @@ export function buildImportSql(recipes: ImportRecipe[]): string {
     }
 
     out.push(
-      `INSERT INTO recipes (slug, title, description, servings, minutes, difficulty, notes, image_key, is_favorite) VALUES (` +
+      `INSERT INTO recipes (slug, title, description, servings, minutes, difficulty, image_key) VALUES (` +
         [
           slug,
           sqlValue(r.title),
@@ -43,12 +41,9 @@ export function buildImportSql(recipes: ImportRecipe[]): string {
           sqlValue(r.servings),
           sqlValue(r.minutes),
           sqlValue(r.difficulty),
-          sqlValue(r.notes),
           sqlValue(r.imageKey ?? null),
-          sqlValue(r.favorite),
         ].join(", ") +
         `) ON CONFLICT(slug) DO UPDATE SET title = excluded.title, description = excluded.description, servings = excluded.servings, minutes = excluded.minutes, difficulty = excluded.difficulty, ` +
-        `notes = CASE WHEN excluded.notes <> '' THEN excluded.notes ELSE recipes.notes END, ` +
         `image_key = COALESCE(excluded.image_key, recipes.image_key), updated_at = datetime('now');`,
     );
 

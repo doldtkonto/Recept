@@ -2,7 +2,7 @@ import Link from "next/link";
 import { formatMinutes } from "@/lib/format";
 import type { RecipeSummary } from "@/lib/search";
 import { imageUrl } from "@/lib/db";
-import { ClockIcon, HeartIcon } from "./icons";
+import { ClockIcon } from "./icons";
 
 /** Diskret platshållare när receptet saknar bild: monogram i en tunn ram. */
 export function RecipeImagePlaceholder({ title }: { title: string }) {
@@ -32,12 +32,6 @@ export function RecipeCard({ recipe, priority = false }: { recipe: RecipeSummary
         ) : (
           <RecipeImagePlaceholder title={recipe.title} />
         )}
-        {recipe.isFavorite ? (
-          <span className="absolute right-3 top-3 rounded-full bg-ink/70 p-2 text-brass backdrop-blur-sm" title="Favorit">
-            <HeartIcon filled size={15} />
-            <span className="sr-only">Favorit</span>
-          </span>
-        ) : null}
       </div>
 
       <div className="mt-4 px-1">

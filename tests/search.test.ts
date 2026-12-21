@@ -8,7 +8,6 @@ const r = (title: string, extra: Partial<RecipeSummary> = {}): RecipeSummary => 
   description: "",
   minutes: null,
   imageKey: null,
-  isFavorite: false,
   categories: [],
   ingredientNames: [],
   ...extra,
