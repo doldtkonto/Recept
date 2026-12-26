@@ -10,12 +10,14 @@ const panel = "rounded-[var(--radius-card)] border border-line/70 bg-panel px-5 
 /** Snabbimport: klistra in recepttext → tolka → granska i det vanliga formuläret → spara. */
 export function QuickImport({ allCategories }: { allCategories: string[] }) {
   const [text, setText] = useState("");
-  const [result, setResult] = useState<{ initial: RecipeFormInitial; summary: string; missing: string[] } | null>(null);
+  const [result, setResult] = useState<{ initial: RecipeFormInitial; summary: string; missing: string[]; warnings: string[] } | null>(null);
   // Ny nyckel vid varje tolkning, så att formuläret startar om med det nya resultatet.
   const [round, setRound] = useState(0);
   const formTop = useRef<HTMLDivElement>(null);
 
   function interpret() {
+    // En ny tolkning ersätter förhandsgranskningen – och allt du rättat i den.
+    if (result && !window.confirm("Tolka texten på nytt? Ändringar du gjort i formuläret nedan ersätts.")) return;
     const parsed = parseRecipeText(text);
     // Taggar blir kategorier; använd befintlig stavning om kategorin redan finns.
     const categories = parsed.categories.map((tag) => {
@@ -41,6 +43,7 @@ export function QuickImport({ allCategories }: { allCategories: string[] }) {
       },
       summary: `Hittade ${parsed.ingredients.length} ${parsed.ingredients.length === 1 ? "ingrediens" : "ingredienser"} och ${parsed.steps.length} steg.`,
       missing,
+      warnings: parsed.warnings,
     });
     setRound((r) => r + 1);
     requestAnimationFrame(() => formTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -101,6 +104,13 @@ export function QuickImport({ allCategories }: { allCategories: string[] }) {
                 {result.summary}
                 {result.missing.length ? ` Hittade ingen ${result.missing.join(" eller ")} – fyll i det nedan.` : " Kontrollera fälten och spara."}
               </p>
+              {result.warnings.length ? (
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {result.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
             <RecipeForm key={round} initial={result.initial} allCategories={allCategories} />
           </>

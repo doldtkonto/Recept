@@ -16,7 +16,15 @@ export type ParsedRecipe = {
   categories: string[];
   ingredients: ParsedIngredient[];
   steps: string[];
+  /** Saker som tolken ändrade och som bör kontrolleras (t.ex. kortade fält). */
+  warnings: string[];
 };
+
+/** Samma gränser som receptschemat (lib/recipe.ts), så att förhandsgranskningen går att spara. */
+const MAX_TITLE = 120;
+const MAX_DESCRIPTION = 2000;
+const MAX_INGREDIENT_NAME = 120;
+const MAX_STEP = 2000;
 
 /** Övre gräns för inklistrad text (tecken). */
 export const MAX_RECIPE_TEXT_LENGTH = 30_000;
@@ -130,7 +138,12 @@ function toLines(input: string): Line[] {
   const lines: Line[] = [];
   let blank = true;
   for (const rawLine of input.replace(/\r\n?/g, "\n").replace(/[\u00a0\t]/g, " ").split("\n")) {
-    let t = rawLine.replace(EMOJI_RE, "").trim();
+    // "1️⃣ Sätt ugnen …" → "1. Sätt ugnen …", så att numreringen känns igen innan emoji tas bort.
+    let t = rawLine
+      .replace(/(\d)\u{FE0F}?\u{20E3}/gu, "$1. ")
+      .replace(/\u{1F51F}/gu, "10. ")
+      .replace(EMOJI_RE, "")
+      .trim();
     if (!t || /^([-*_=]\s*){3,}$/.test(t)) {
       blank = true;
       continue;
@@ -184,10 +197,30 @@ function sectionHeading(text: string): Section | null {
 }
 
 const INTRO_RE = /^(här (är|kommer|har du)|absolut|självklart|visst|gärna|klart|okej|ok|toppen|perfekt|javisst|vad roligt|god idé|bra val|here('s| is))(?![\p{L}])/iu;
-const OUTRO_RE = /(smaklig måltid|hoppas (det|du|ni)|lycka till|säg till om|låt mig veta|vill du (ha|att|veta)|bon app[eé]tit|enjoy|trevlig (matlagning|bakning)|happy cooking)/i;
+/** Avslutningar som aldrig är en del av receptet. */
+const CLOSING_RE = /(smaklig måltid|bon app[eé]tit|lycka till|hoppas (det|du|ni) (smakar|gillar|tycker|får)|trevlig (matlagning|bakning)|happy cooking|^enjoy!?$)/iu;
+/** Assistenten som erbjuder mer hjälp – bara när det är en fråga eller assistenten talar om sig själv. */
+const OFFER_RE = /^(vill du|säg till|låt mig veta|om du vill|jag kan)(?!\p{L})/iu;
 
-function isChatter(text: string): boolean {
-  return text.length <= 200 && (INTRO_RE.test(text) || OUTRO_RE.test(text));
+/**
+ * Pratrader: "intro" ("Här är ett gott recept!") räknas bara före receptets innehåll;
+ * "outro" ("Smaklig måltid!", "Vill du ha förslag på tillbehör?") var som helst.
+ * Instruktioner som "Vill du ha mer hetta, tillsätt chili." är inte prat.
+ */
+function chatterKind(text: string): "intro" | "outro" | null {
+  if (text.length > 200) return null;
+  if (INTRO_RE.test(text)) return "intro";
+  if (CLOSING_RE.test(text)) return "outro";
+  if (OFFER_RE.test(text) && (text.includes("?") || /(?<!\p{L})jag(?!\p{L})/iu.test(text))) return "outro";
+  return null;
+}
+
+/** "Här är ett recept på klassisk kladdkaka:" → "Klassisk kladdkaka". */
+function titleFromIntroText(text: string): string {
+  const m = text.match(/recept(?:et)?\s+(?:på|för)\s+(.+?)\s*[:!.]*$/iu);
+  if (!m) return "";
+  const t = m[1].trim();
+  return t.charAt(0).toLocaleUpperCase("sv") + t.slice(1);
 }
 
 const TAG_RE = /^(taggar|tags|kategori|kategorier|nyckelord)\s*:\s*(.+)$/i;
@@ -198,7 +231,7 @@ function parseTags(text: string): string[] | null {
   const list = m ? m[2] : HASHTAGS_RE.test(text) ? text : null;
   if (list == null) return null;
   return list
-    .split(/[,;]|\s+(?=#)/)
+    .split(/[,;•|·/]|\s+(?=#)/)
     .map((t) => t.replace(/^#/, "").trim())
     .filter((t) => t && t.length <= 40);
 }
@@ -242,21 +275,82 @@ function minutesIn(segment: string): number | null {
   return Math.round(total);
 }
 
-type TimeCandidate = { minutes: number; total: boolean };
+/** total: hela tiden · generic: "Tid: 45 min" · part: en del, t.ex. förberedelse eller ugnstid. */
+type TimeCandidate = { minutes: number; kind: "total" | "generic" | "part" };
 
 function timesIn(text: string): TimeCandidate[] {
   const found: TimeCandidate[] = [];
-  for (const seg of text.split(/[|·•;]|,\s|\s[-–—]\s/)) {
+  // Dela vid avgränsare – men inte vid kommat i "1 timme, 15 minuter", bara före en ny etikett ("…, Total tid: 50 min").
+  for (const seg of text.split(/[|·•;]|\s[-–—]\s|,\s(?=[\p{L} ]{2,30}:)/u)) {
     const minutes = minutesIn(seg);
-    if (minutes != null) found.push({ minutes, total: /total|totalt|sammanlagt|allt som allt/i.test(seg) });
+    if (minutes == null) continue;
+    const kind = /total|totalt|sammanlagt|allt som allt/i.test(seg)
+      ? "total"
+      : /förberedelse|tillagning|ugn|arbets|aktiv|vilo|grädd|koktid|stek|prep|cook/i.test(seg)
+        ? "part"
+        : "generic";
+    found.push({ minutes, kind });
   }
   return found;
 }
 
-/** Kort rad med portioner/tid ("4 portioner | Tid: 45 min", "Portioner: 4"). */
-function isMetaLine(text: string): boolean {
+/** Total tid om den anges, annars en allmän tid ("Tid: 45 min"), annars summan av delarna. */
+function chooseMinutes(times: TimeCandidate[]): number | null {
+  const total = times.find((t) => t.kind === "total") ?? times.find((t) => t.kind === "generic");
+  if (total) return total.minutes;
+  const parts = times.filter((t) => t.kind === "part");
+  return parts.length ? parts.reduce((sum, t) => sum + t.minutes, 0) : null;
+}
+
+const META_LABEL_RE =
+  /^(tid|total tid|totaltid|tillagningstid|förberedelsetid|förberedelse|tillagning|ugnstid|arbetstid|aktiv tid|vilotid|portioner|antal portioner|antal|serverar|räcker till|prep time|cook time|total time|servings|serves)\s*:/iu;
+const meta = (re: RegExp) => new RegExp(re.source, "giu");
+const FILLER_RE = /(?<!\p{L})(ca|cirka|ungefär|tid|total|totalt|och|för|à|a|räcker till|serverar)(?!\p{L})/giu;
+
+/**
+ * Rad med bara portioner/tid: "Portioner: 4", "Tid: ca 30 minuter", "4 portioner | 45 min".
+ * En rad med annat innehåll ("Pasta carbonara på 20 minuter", "8 bitar kyckling",
+ * "1. Grädda i 20 minuter.") är inte metadata.
+ */
+function isMetaLine(line: Line): boolean {
+  const { text } = line;
   if (servingsIn(text) == null && !timesIn(text).length) return false;
-  return text.length <= 60 || /^[\p{L} ]{2,30}:/u.test(text);
+  if (META_LABEL_RE.test(text)) return true;
+  if (line.marker === "number") return false;
+  const rest = text.replace(meta(SERV_RE), " ").replace(meta(HOURS_RE), " ").replace(meta(MINS_RE), " ").replace(FILLER_RE, " ");
+  return !/\p{L}{2,}/u.test(rest);
+}
+
+/** Underrubriker utan kolon i en ingredienslista: "Till såsen", "Fyllning". */
+const PLAIN_SUBHEAD_RE =
+  /^((till|för)\s+[\p{L} ]{2,30}|sås|såsen|deg|degen|botten|fyllning|fyllningen|topping|toppingen|garnering|marinad|marinaden|glasyr|glasyren|smet|smeten|kräm|krämen|dressing|dressingen)$/iu;
+
+/** Delar ett för långt steg vid meningsgränser (inget tas bort). */
+function splitLongStep(text: string, max = MAX_STEP): string[] {
+  if (text.length <= max) return [text];
+  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [text];
+  const out: string[] = [];
+  let current = "";
+  for (const raw of sentences) {
+    const sentence = raw.trim();
+    if (!sentence) continue;
+    const candidate = current ? `${current} ${sentence}` : sentence;
+    if (candidate.length <= max) {
+      current = candidate;
+      continue;
+    }
+    if (current) out.push(current);
+    // En enskild mening längre än gränsen delas vid närmaste mellanslag.
+    let rest = sentence;
+    while (rest.length > max) {
+      const cut = rest.lastIndexOf(" ", max) > 0 ? rest.lastIndexOf(" ", max) : max;
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    current = rest;
+  }
+  if (current) out.push(current);
+  return out;
 }
 
 const isSentence = (text: string) => text.length > 100 || (text.split(" ").length >= 8 && /[.!]$/.test(text));
@@ -266,7 +360,8 @@ function looksLikeIngredient(line: Line): boolean {
   return line.marker === "bullet" || parseLeading(line.text) !== null;
 }
 
-const isSubheading = (line: Line) => line.heading || (line.text.length <= 40 && /:$/.test(line.text));
+const isSubheading = (line: Line) =>
+  line.heading || (line.text.length <= 40 && /:$/.test(line.text)) || (line.marker === null && PLAIN_SUBHEAD_RE.test(line.text));
 
 // ---------- Huvudfunktionen ----------
 
@@ -277,7 +372,9 @@ export function parseRecipeText(input: string): ParsedRecipe {
 
   let section: Section = "pre";
   let title = "";
+  let titleLine = "";
   let titleFromIntro = "";
+  const warnings: string[] = [];
   const description: string[] = [];
   let servings: number | null = null;
   const times: TimeCandidate[] = [];
@@ -305,10 +402,13 @@ export function parseRecipeText(input: string): ParsedRecipe {
   for (const line of lines) {
     const { text } = line;
 
-    if (isChatter(text)) {
-      // "Här är ett recept på **Kladdkaka**:" – fetstilen är troligen titeln.
-      const bold = line.raw.match(/\*\*(.+?)\*\*/);
-      if (section === "pre" && !title && bold) titleFromIntro ||= stripInlineMarkdown(bold[1]);
+    const chatter = chatterKind(text);
+    if (chatter === "outro" || (chatter === "intro" && section === "pre")) {
+      // "Här är ett recept på **Kladdkaka**:" – fetstilen (eller "recept på …") är troligen titeln.
+      if (chatter === "intro" && !title) {
+        const bold = line.raw.match(/\*\*(.+?)\*\*/);
+        titleFromIntro ||= bold ? stripInlineMarkdown(bold[1]) : titleFromIntroText(text);
+      }
       continue;
     }
     const tags = parseTags(text);
@@ -327,7 +427,8 @@ export function parseRecipeText(input: string): ParsedRecipe {
       servings ??= servingsIn(text); // "Ingredienser (4 portioner)"
       continue;
     }
-    if ((section === "pre" || section === "other") && isMetaLine(text)) {
+    // Portioner och tid läses bara före receptets innehåll – inte ur stegen eller ur Tips.
+    if (section === "pre" && isMetaLine(line)) {
       applyMeta(text);
       continue;
     }
@@ -342,7 +443,8 @@ export function parseRecipeText(input: string): ParsedRecipe {
             applyMeta(paren[1]);
             t = t.slice(0, paren.index);
           }
-          title = t.trim().slice(0, 120);
+          title = t.trim();
+          titleLine = title;
         } else if (!hasIngHeading && looksLikeIngredient(line)) {
           ingredients.push(parseIngredientLine(text));
         } else if (!hasStepHeading && (line.marker === "number" || (ingredients.length > 0 && isSentence(text)))) {
@@ -353,8 +455,10 @@ export function parseRecipeText(input: string): ParsedRecipe {
         break;
       }
       case "ing": {
-        if (isSubheading(line) && parseLeading(text) === null) break; // "Till såsen:"
-        if (!hasStepHeading && (line.marker === "number" || isSentence(text)) && ingredients.length > 0 && !looksLikeIngredient(line)) {
+        if (isSubheading(line) && parseLeading(text) === null) break; // "Till såsen:", "Till såsen"
+        // Utan steg-rubrik: en instruktion ("Vispa äggen.") avslutar ingredienslistan.
+        const instruction = line.marker === "number" || isSentence(text) || /[.!]$/.test(text);
+        if (!hasStepHeading && instruction && ingredients.length > 0 && parseLeading(text) === null) {
           section = "steps";
           addStep(line);
           break;
@@ -372,8 +476,29 @@ export function parseRecipeText(input: string): ParsedRecipe {
     }
   }
 
-  const total = times.find((t) => t.total);
-  const minutes = total ? total.minutes : times.length ? times.reduce((sum, t) => sum + t.minutes, 0) : null;
+  // Titeln kan bära uppgifter ("Kladdkaka för 8 personer", "Pasta på 20 minuter") – används bara om inget annat angavs.
+  servings ??= servingsIn(titleLine);
+  const minutes = chooseMinutes(times) ?? chooseMinutes(timesIn(titleLine));
+
+  let finalTitle = title || titleFromIntro.replace(/:\s*$/, "");
+  if (finalTitle.length > MAX_TITLE) {
+    finalTitle = `${finalTitle.slice(0, MAX_TITLE - 1).trimEnd()}…`;
+    warnings.push(`Titeln var längre än ${MAX_TITLE} tecken och har kortats.`);
+  }
+  let finalDescription = description.join("\n");
+  if (finalDescription.length > MAX_DESCRIPTION) {
+    finalDescription = `${finalDescription.slice(0, MAX_DESCRIPTION - 1).trimEnd()}…`;
+    warnings.push(`Beskrivningen var längre än ${MAX_DESCRIPTION} tecken och har kortats.`);
+  }
+  let shortened = 0;
+  const finalIngredients = ingredients.map((i) => {
+    if (i.name.length <= MAX_INGREDIENT_NAME) return i;
+    shortened++;
+    return { ...i, name: `${i.name.slice(0, MAX_INGREDIENT_NAME - 1).trimEnd()}…` };
+  });
+  if (shortened) warnings.push(`${shortened} ${shortened === 1 ? "ingrediens" : "ingredienser"} hade namn längre än ${MAX_INGREDIENT_NAME} tecken och har kortats.`);
+  const finalSteps = steps.flatMap((s) => splitLongStep(s));
+  if (finalSteps.length > steps.length) warnings.push(`Steg längre än ${MAX_STEP} tecken har delats upp i flera steg.`);
 
   const seen = new Set<string>();
   const uniqueCategories = categories.filter((c) => {
@@ -384,13 +509,14 @@ export function parseRecipeText(input: string): ParsedRecipe {
   });
 
   return {
-    title: title || titleFromIntro.replace(/:\s*$/, "").slice(0, 120),
-    description: description.join("\n").slice(0, 2000),
+    title: finalTitle,
+    description: finalDescription,
     servings,
     minutes: minutes != null && minutes <= 10000 ? minutes : null,
     difficulty: difficulty && (DIFFICULTIES as readonly string[]).includes(difficulty) ? difficulty : null,
     categories: uniqueCategories.slice(0, 10),
-    ingredients,
-    steps,
+    ingredients: finalIngredients,
+    steps: finalSteps,
+    warnings,
   };
 }

@@ -179,7 +179,7 @@ describe("parseRecipeText – utan rubriker", () => {
     expect(r.steps).toHaveLength(3);
   });
   it("tom text ger tomt resultat", () => {
-    expect(parseRecipeText("   \n\n ")).toEqual({ title: "", description: "", servings: null, minutes: null, difficulty: null, categories: [], ingredients: [], steps: [] });
+    expect(parseRecipeText("   \n\n ")).toEqual({ title: "", description: "", servings: null, minutes: null, difficulty: null, categories: [], ingredients: [], steps: [], warnings: [] });
   });
 });
 
@@ -210,5 +210,87 @@ describe("parseIngredientLine", () => {
   });
   it("utan mängd", () => {
     expect(parseIngredientLine("Färsk basilika")).toEqual({ quantity: null, unit: null, name: "Färsk basilika" });
+  });
+});
+
+// ---- Fynd från Qodo-granskningen (ett test per exempel) ----
+
+describe("parseRecipeText – rader med tid eller portioner som inte är metadata", () => {
+  it("titel som nämner tid behålls som titel (tiden används om inget annat anges)", () => {
+    const r = parseRecipeText("Pasta carbonara på 20 minuter\nIngredienser\n400 g pasta\nGör så här\nKoka pastan.");
+    expect(r.title).toBe("Pasta carbonara på 20 minuter");
+    expect(r.minutes).toBe(20);
+  });
+  it("markdown-titel med portioner behålls som titel", () => {
+    const r = parseRecipeText("# Kladdkaka för 8 personer\n\n## Ingredienser\n- 2 ägg\n\n## Gör så här\n1. Baka.");
+    expect(r.title).toBe("Kladdkaka för 8 personer");
+    expect(r.servings).toBe(8);
+  });
+  it("utan rubriker: ingrediens med 'bitar' och steg med minuter försvinner inte", () => {
+    const r = parseRecipeText("Kyckling\n8 bitar kyckling\n1 tsk salt\n1. Grädda i 20 minuter.\n2. Servera.");
+    expect(r.ingredients.map((i) => i.name)).toEqual(["bitar kyckling", "salt"]);
+    expect(r.steps).toEqual(["Grädda i 20 minuter.", "Servera."]);
+    expect(r.minutes).toBeNull();
+  });
+});
+
+describe("parseRecipeText – pratfilter", () => {
+  it("steg som innehåller 'vill du ha' behålls", () => {
+    const r = parseRecipeText("Chili\nIngredienser\n1 lök\nGör så här\n1. Fräs löken.\n2. Vill du ha mer hetta, tillsätt chiliflakes.");
+    expect(r.steps).toEqual(["Fräs löken.", "Vill du ha mer hetta, tillsätt chiliflakes."]);
+  });
+  it("avslutande fråga från assistenten tas fortfarande bort", () => {
+    const r = parseRecipeText("Chili\nIngredienser\n1 lök\nGör så här\n1. Fräs löken.\n\nVill du ha förslag på tillbehör?");
+    expect(r.steps).toEqual(["Fräs löken."]);
+  });
+  it("titel ur en inledning utan fetstil", () => {
+    const r = parseRecipeText("Här är ett recept på klassisk kladdkaka:\nIngredienser\n2 ägg\nGör så här\nBaka.");
+    expect(r.title).toBe("Klassisk kladdkaka");
+  });
+});
+
+describe("parseRecipeText – ingredienser och steg utan steg-rubrik", () => {
+  it("korta instruktioner blir steg, inte ingredienser", () => {
+    const r = parseRecipeText("Kaka\nIngredienser\n2 ägg\nVispa äggen.\nStek i panna.");
+    expect(r.ingredients.map((i) => i.name)).toEqual(["ägg"]);
+    expect(r.steps).toEqual(["Vispa äggen.", "Stek i panna."]);
+  });
+  it("underrubrik utan kolon blir inte en ingrediens", () => {
+    const r = parseRecipeText("Lasagne\nIngredienser\n500 g färs\nTill såsen\n2 dl grädde\nGör så här\nBaka.");
+    expect(r.ingredients.map((i) => i.name)).toEqual(["färs", "grädde"]);
+  });
+});
+
+describe("parseRecipeText – tider", () => {
+  it("tid i Tips-avsnittet räknas inte med", () => {
+    expect(parseRecipeText("Kaka\nTid: 45 min\nIngredienser\n2 ägg\nGör så här\nBaka.\nTips\nLåt kakan svalna i 30 minuter.").minutes).toBe(45);
+  });
+  it("allmän tid går före delsummor när ingen total anges", () => {
+    expect(parseRecipeText("Kaka\nTid: 45 min\nUgnstid: 30 min\nIngredienser\n2 ägg").minutes).toBe(45);
+  });
+  it("total tid med kommatecken mellan timmar och minuter", () => {
+    expect(parseRecipeText("Gryta\nTotal tid: 1 timme, 15 minuter\nIngredienser\n1 lök").minutes).toBe(75);
+  });
+});
+
+describe("parseRecipeText – taggar, emoji och långa fält", () => {
+  it("taggar åtskilda med • eller | blir flera kategorier", () => {
+    expect(parseRecipeText("Kaka\nTaggar: Fika • Bakning • Choklad\nIngredienser\n2 ägg").categories).toEqual(["Fika", "Bakning", "Choklad"]);
+    expect(parseRecipeText("Kaka\nTaggar: Fika | Bakning\nIngredienser\n2 ägg").categories).toEqual(["Fika", "Bakning"]);
+  });
+  it("steg numrerade med emoji (1️⃣) får ingen kvarbliven siffra", () => {
+    const r = parseRecipeText("Kaka\nIngredienser\n2 ägg\nGör så här\n1️⃣ Sätt ugnen på 175°.\n2️⃣ Baka.");
+    expect(r.steps).toEqual(["Sätt ugnen på 175°.", "Baka."]);
+  });
+  it("för långa ingrediensnamn kortas och för långa steg delas, med varning", () => {
+    const longName = "ägg " + "från glada höns som gått ute hela sommaren ".repeat(4);
+    const sentence = "Rör om försiktigt och låt allt puttra under lock på svag värme. ";
+    const longStep = sentence.repeat(40).trim();
+    const r = parseRecipeText(`Kaka\nIngredienser\n2 ${longName}\nGör så här\n1. ${longStep}`);
+    expect(r.ingredients[0].name.length).toBeLessThanOrEqual(120);
+    expect(r.steps.length).toBeGreaterThan(1);
+    expect(r.steps.every((s) => s.length <= 2000)).toBe(true);
+    expect(r.steps.join(" ")).toBe(longStep);
+    expect(r.warnings.length).toBeGreaterThan(0);
   });
 });
