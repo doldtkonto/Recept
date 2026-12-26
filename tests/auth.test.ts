@@ -6,6 +6,7 @@ import {
   hashPassword,
   isSameOriginPost,
   passwordBinding,
+  loginNextPath,
   safeNextPath,
   sessionCookieOptions,
   verifyPassword,
@@ -123,5 +124,24 @@ describe("cookie-inställningar", () => {
     expect(SESSION_COOKIE).toBe("__Host-kokbok_session");
     expect(sessionCookieOptions()).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 7200 });
     expect(sessionCookieOptions()).not.toHaveProperty("domain");
+  });
+});
+
+describe("loginNextPath (0307726e)", () => {
+  const login = "https://recept.skyddas.se/api/auth/login";
+  it("läser målsidan ur adressen, så att den finns även när kroppen aldrig läses", () => {
+    expect(loginNextPath(`${login}?next=${encodeURIComponent("/recept/lasagne?portioner=2")}`)).toBe("/recept/lasagne?portioner=2");
+    expect(loginNextPath(login)).toBe("/");
+  });
+  it("använder formulärets fält när adressen saknar målsida", () => {
+    expect(loginNextPath(login, "/inkopslista")).toBe("/inkopslista");
+    expect(loginNextPath(`${login}?next=/admin`, "/inkopslista")).toBe("/admin");
+  });
+  it("öppen omdirigering stoppas både i adressen och i formuläret", () => {
+    for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example"]) {
+      expect(loginNextPath(`${login}?next=${encodeURIComponent(bad)}`)).toBe("/");
+      expect(loginNextPath(login, bad)).toBe("/");
+      expect(loginNextPath(`${login}?next=${encodeURIComponent(bad)}`, bad)).toBe("/");
+    }
   });
 });

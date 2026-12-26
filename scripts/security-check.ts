@@ -138,6 +138,15 @@ for (const next of ["/\t/evil.example", "/\n/evil.example", "//evil.example", "/
   });
   const loc = new URL(res.headers.get("location") ?? "/", base);
   check(`omdirigering stannar på sajten (${JSON.stringify(next)})`, loc.host === new URL(base).host, loc.href);
+  // Samma målsida i adressen (inloggningsformuläret skickar den där, 0307726e).
+  const viaUrl = await fetch(`${base}/api/auth/login?${new URLSearchParams({ next })}`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: base },
+    body: new URLSearchParams({ password }),
+  });
+  const loc2 = new URL(viaUrl.headers.get("location") ?? "/", base);
+  check(`omdirigering via adressen stannar på sajten (${JSON.stringify(next)})`, loc2.host === new URL(base).host, loc2.href);
 }
 
 // ---- 4. Bilder ----

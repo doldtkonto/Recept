@@ -133,6 +133,12 @@ const result = runImport(recipes, images, {
   deleteImage(key) {
     wrangler(["kv", "key", "delete", key, ...kvArgs], true);
   },
+  usedImageKeys(keys) {
+    const json = wrangler(["d1", "execute", DB, ...target, "--json", "--command", `SELECT DISTINCT image_key FROM recipes WHERE image_key IN (${keys.map(sqlValue).join(", ")})`], true);
+    const rows = JSON.parse(json)[0]?.results;
+    if (!Array.isArray(rows)) throw new Error("Oväntat svar från databasen.");
+    return rows.map((r: { image_key: string }) => r.image_key);
+  },
   executeSql(sql) {
     const tmp = mkdtempSync(join(tmpdir(), "kokbok-import-"));
     try {
@@ -188,4 +194,13 @@ if (strandedImages.length) {
   console.warn(`! ${strandedImages.length === 1 ? "En ersatt bild" : `${strandedImages.length} ersatta bilder`} kunde inte tas bort ur bildlagringen (recepten är sparade):`);
   for (const key of strandedImages) console.warn(`  ${key}`);
   console.warn(`  Ta bort ${strandedImages.length === 1 ? "den" : "dem"} senare med: npx wrangler kv key delete <nyckel> --binding ${IMAGE_BINDING} ${where}`);
+}
+if (result.inUseOld.length) {
+  console.warn("! Dessa ersatta bilder används fortfarande av ett annat recept och har behållits:");
+  for (const key of result.inUseOld) console.warn(`  ${key}`);
+}
+if (result.uncheckedOld.length) {
+  console.warn("! Det gick inte att kontrollera om dessa ersatta bilder används, så de har behållits (recepten är sparade):");
+  for (const key of result.uncheckedOld) console.warn(`  ${key}`);
+  console.warn("  Kör npm run image-audit för att se vilka som är oanvända.");
 }

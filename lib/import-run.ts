@@ -5,13 +5,15 @@
 //   därför aldrig nyckel – en import kan aldrig radera en bild som någon annan använder.
 // - Bilden laddas alltid upp på nytt (ingen jämförelse med befintlig nyckel). Den nya nyckeln kopplas
 //   till receptet först i den versionskontrollerade databassparningen.
-// - Den gamla bilden raderas först när sparningen bekräftats lyckad.
+// - Den gamla bilden raderas först när sparningen bekräftats lyckad, och bara om inget recept
+//   längre pekar på den (kontrolleras i databasen efter sparningen). Misslyckas kontrollen
+//   behålls bilden.
 // - Misslyckas databassparningen raderas INGA uppladdade bilder: resultatet kan vara okänt (t.ex.
 //   ett nätverksfel efter att skrivningen genomförts), och en kontrollfråga kan inte avgöra det
 //   säkert medan skrivningen kan pågå. Bilderna behålls och nycklarna rapporteras.
 // - Bara om databasen aldrig anropades (uppladdningen misslyckades) tas de uppladdade bilderna bort:
 //   nycklarna är nya och unika för körningen, så inget recept kan peka på dem.
-import { removeReplacedImages } from "./import-cleanup.ts";
+import { removeReplacedImages, replacedImageKeys } from "./import-cleanup.ts";
 import { IMPORT_CONFLICT, buildImportSql } from "./import-sql.ts";
 import type { Recipe } from "./recipe.ts";
 
@@ -25,10 +27,24 @@ export type ImportDeps = {
   putImage(key: string, image: ImportImage): void;
   deleteImage(key: string): void;
   executeSql(sql: string): void;
+  /** De av nycklarna som något recept pekar på. */
+  usedImageKeys(keys: string[]): string[];
 };
 
 export type ImportResult =
-  | { status: "ok"; created: Recipe[]; updated: Recipe[]; uploaded: string[]; removedOld: string[]; strandedOld: string[] }
+  | {
+      status: "ok";
+      created: Recipe[];
+      updated: Recipe[];
+      uploaded: string[];
+      removedOld: string[];
+      /** Kunde inte tas bort ur bildlagringen. */
+      strandedOld: string[];
+      /** Används fortfarande av ett annat recept och behölls. */
+      inUseOld: string[];
+      /** Kontrollen av användning misslyckades: behölls. */
+      uncheckedOld: string[];
+    }
   /** Databasen anropades aldrig. uncertain: uppladdningen som misslyckades kan ändå ha sparats. */
   | { status: "upload-failed"; error: unknown; removed: string[]; leftBehind: string[]; uncertain: string }
   /** Databassparningen misslyckades eller gav okänt resultat. Inga bilder har raderats. */
@@ -77,14 +93,25 @@ export function runImport(recipes: Recipe[], images: ImportImage[], deps: Import
     return { status: "db-failed", error, conflict: isImportConflict(error), keptImages: uploaded };
   }
 
-  // Bekräftat sparat: först nu tas de ersatta bilderna bort.
-  const { removed, stranded } = removeReplacedImages(oldKeys, newKeys, deps.deleteImage);
+  // Bekräftat sparat: först nu tas de ersatta bilderna bort – de som inget recept längre använder.
+  const replaced = replacedImageKeys(oldKeys, newKeys);
+  let stillUsed: Set<string> | null = new Set();
+  if (replaced.length) {
+    try {
+      stillUsed = new Set(deps.usedImageKeys(replaced));
+    } catch {
+      stillUsed = null;
+    }
+  }
+  const cleanup = removeReplacedImages(replaced, stillUsed, deps.deleteImage);
   return {
     status: "ok",
     created: recipes.filter((r) => !oldKeys.has(r.slug)),
     updated: recipes.filter((r) => oldKeys.has(r.slug)),
     uploaded,
-    removedOld: removed,
-    strandedOld: stranded,
+    removedOld: cleanup.removed,
+    strandedOld: cleanup.stranded,
+    inUseOld: cleanup.inUse,
+    uncheckedOld: cleanup.unchecked,
   };
 }

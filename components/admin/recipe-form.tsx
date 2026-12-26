@@ -183,6 +183,8 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
 
   function onRemoveImage() {
     imageChoice.current++; // en bild som fortfarande förbereds ska inte dyka upp efteråt
+    // Töm filfältet, så att samma fil kan väljas igen (annars utlöses ingen ändring, b5d09509).
+    if (fileInput.current) fileInput.current.value = "";
     setImageBusy(false);
     setImageBlob(null);
     showPreview(null);

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE, isSameOriginPost, safeNextPath, sessionCookieOptions, verifyPassword } from "@/lib/auth";
+import { SESSION_COOKIE, isSameOriginPost, loginNextPath, sessionCookieOptions, verifyPassword } from "@/lib/auth";
 import { hashIp, releaseLoginAttempt, reserveLoginAttempt } from "@/lib/login-limit";
 import { rateLimited } from "@/lib/rate-limit";
 import { startSession } from "@/lib/session";
@@ -43,7 +43,9 @@ export async function POST(request: Request) {
   // Inloggningsformuläret får bara skickas från kokboken själv (skydd mot CSRF).
   if (!isSameOriginPost(request)) return new Response("Förbjuden", { status: 403 });
 
-  let next = "/";
+  // Målsidan läses ur adressen redan här (ingen kropp behövs), så att även omdirigeringar
+  // från spärren och vid trasig kropp behåller den.
+  let next = loginNextPath(request.url);
   const back = (error: string) => {
     const url = new URL("/logga-in", request.url);
     url.searchParams.set("fel", error);
@@ -68,7 +70,7 @@ export async function POST(request: Request) {
     return back("fel-losenord"); // trasig eller fel sorts kropp
   }
   const password = String(form.get("password") ?? "");
-  next = safeNextPath(String(form.get("next") ?? ""));
+  next = loginNextPath(request.url, String(form.get("next") ?? ""));
 
   const attemptId = await reserveLoginAttempt(env.DB, await hashIp(ip, env.SESSION_SECRET));
   // Gränsen nådd: avvisa innan den kostsamma lösenordskontrollen.

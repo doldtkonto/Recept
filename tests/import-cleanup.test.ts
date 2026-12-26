@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { removeReplacedImages } from "../lib/import-cleanup.ts";
+import { removeReplacedImages, replacedImageKeys } from "../lib/import-cleanup.ts";
 
-describe("städning av ersatta bilder efter import (a4ac7096)", () => {
+describe("städning av ersatta bilder efter import (a4ac7096, 34263f65)", () => {
   const oldKeys = new Map<string, string | null>([
     ["lasagne", "recipes/lasagne-aaaaaaaaaaaa.jpg"],
     ["kladdkaka", "recipes/kladdkaka-bbbbbbbbbbbb.jpg"],
@@ -14,20 +14,33 @@ describe("städning av ersatta bilder efter import (a4ac7096)", () => {
     ["pannkakor", "recipes/pannkakor-333333333333.jpg"],
     ["soppa", "recipes/soppa-cccccccccccc.jpg"], // samma bild: rörs inte
   ]);
+  const replaced = replacedImageKeys(oldKeys, newKeys);
+
+  it("bara bilder som faktiskt ersatts räknas", () => {
+    expect(replaced).toEqual(["recipes/lasagne-aaaaaaaaaaaa.jpg", "recipes/kladdkaka-bbbbbbbbbbbb.jpg"]);
+  });
 
   it("ett misslyckat borttagningsförsök rapporteras men stoppar inte resten", () => {
     const deleted: string[] = [];
-    const result = removeReplacedImages(oldKeys, newKeys, (key) => {
+    const result = removeReplacedImages(replaced, new Set(), (key) => {
       if (key.startsWith("recipes/lasagne")) throw new Error("KV svarar inte");
       deleted.push(key);
     });
-    expect(result).toEqual({ removed: ["recipes/kladdkaka-bbbbbbbbbbbb.jpg"], stranded: ["recipes/lasagne-aaaaaaaaaaaa.jpg"] });
+    expect(result).toEqual({ removed: ["recipes/kladdkaka-bbbbbbbbbbbb.jpg"], stranded: ["recipes/lasagne-aaaaaaaaaaaa.jpg"], inUse: [], unchecked: [] });
     expect(deleted).toEqual(["recipes/kladdkaka-bbbbbbbbbbbb.jpg"]);
   });
 
-  it("tar bara bort ersatta bilder", () => {
+  it("en bild som fortfarande används raderas aldrig", () => {
     const deleted: string[] = [];
-    removeReplacedImages(oldKeys, newKeys, (key) => deleted.push(key));
-    expect(deleted).toEqual(["recipes/lasagne-aaaaaaaaaaaa.jpg", "recipes/kladdkaka-bbbbbbbbbbbb.jpg"]);
+    const result = removeReplacedImages(replaced, new Set(["recipes/lasagne-aaaaaaaaaaaa.jpg"]), (key) => deleted.push(key));
+    expect(deleted).toEqual(["recipes/kladdkaka-bbbbbbbbbbbb.jpg"]);
+    expect(result.inUse).toEqual(["recipes/lasagne-aaaaaaaaaaaa.jpg"]);
+  });
+
+  it("misslyckad kontroll: ingenting raderas", () => {
+    const deleted: string[] = [];
+    const result = removeReplacedImages(replaced, null, (key) => deleted.push(key));
+    expect(deleted).toEqual([]);
+    expect(result.unchecked).toEqual(replaced);
   });
 });

@@ -32,6 +32,10 @@ function deps(overrides: Partial<ImportDeps> = {}): ImportDeps {
       kv.set(key, image.path);
     },
     deleteImage: (key) => void kv.delete(key),
+    usedImageKeys: (keys) =>
+      (db.prepare(`SELECT DISTINCT image_key FROM recipes WHERE image_key IN (${keys.map(() => "?").join(",")})`).all(...keys) as { image_key: string }[]).map(
+        (r) => r.image_key,
+      ),
     executeSql: (sql) => {
       db.exec("BEGIN");
       try {
@@ -231,5 +235,58 @@ describe("misslyckad uppladdning", () => {
     expect(r.removed[0]).not.toBe(first.uploaded[0]);
     expect([...kv.keys()]).toEqual([first.uploaded[0]]); // receptets befintliga bild är orörd
     expectNoMissingImages();
+  });
+});
+
+describe("ersatt bild som ett annat recept använder (34263f65)", () => {
+  it("behålls när ett annat recept pekar på samma nyckel", () => {
+    const first = ok(runImport([gryta], [bild], deps()));
+    const shared = first.uploaded[0];
+    // Två recept delar nyckel (t.ex. efter en manuell ändring i databasen).
+    db.prepare("INSERT INTO recipes (slug, title, image_key) VALUES ('soppa', 'Soppa', ?)").run(shared);
+    const second = ok(runImport([gryta], [bild], deps()));
+    expect(second.removedOld).toEqual([]);
+    expect(second.inUseOld).toEqual([shared]);
+    expect(kv.has(shared)).toBe(true);
+    expectNoMissingImages();
+  });
+
+  it("behålls när kontrollen av användning misslyckas", () => {
+    const first = ok(runImport([gryta], [bild], deps()));
+    const old = first.uploaded[0];
+    const second = ok(runImport([gryta], [bild], deps({ usedImageKeys: () => { throw new Error("D1 svarar inte"); } })));
+    expect(second.removedOld).toEqual([]);
+    expect(second.uncheckedOld).toEqual([old]);
+    expect(kv.has(old)).toBe(true);
+    expectNoMissingImages();
+  });
+
+  it("tas bort när inget recept längre använder den", () => {
+    const first = ok(runImport([gryta], [bild], deps()));
+    const old = first.uploaded[0];
+    const second = ok(runImport([gryta], [bild], deps()));
+    expect(second.removedOld).toEqual([old]);
+    expect(second.inUseOld).toEqual([]);
+    expect(kv.has(old)).toBe(false);
+  });
+
+  it("kontrollen görs efter sparningen och frågar bara om de ersatta nycklarna", () => {
+    ok(runImport([gryta], [bild], deps()));
+    const calls: { keys: string[]; savedKey: string | null }[] = [];
+    ok(runImport([gryta], [bild], deps({
+      usedImageKeys: (keys) => {
+        calls.push({ keys, savedKey: row()!.image_key });
+        return [];
+      },
+    })));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].keys).toHaveLength(1);
+    expect(calls[0].savedKey).not.toBe(calls[0].keys[0]); // databasen pekar redan på den nya bilden
+  });
+
+  it("ingen kontroll när ingen bild ersätts", () => {
+    let called = false;
+    ok(runImport([gryta], [], deps({ usedImageKeys: () => { called = true; return []; } })));
+    expect(called).toBe(false);
   });
 });

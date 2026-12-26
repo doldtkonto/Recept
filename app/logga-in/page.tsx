@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <div className="mx-auto mt-5 h-px w-12 bg-brass/70" />
         </div>
 
-        <form action="/api/auth/login" method="post" className="mt-10 rounded-[var(--radius-card)] border border-line/80 bg-panel p-7 sm:p-8">
+        <form action={next ? `/api/auth/login?${new URLSearchParams({ next })}` : "/api/auth/login"} method="post" className="mt-10 rounded-[var(--radius-card)] border border-line/80 bg-panel p-7 sm:p-8">
           <label htmlFor="password" className="block text-[0.75rem] uppercase tracking-[0.18em] text-muted">
             Lösenord
           </label>

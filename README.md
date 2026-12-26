@@ -278,8 +278,11 @@ kvar än en bild som ett recept pekar på raderad.**
   varning loggas: `saveRecipe: behåller uppladdad bild <nyckel> (<orsak>)`.
 - **Import** (`lib/import-run.ts`): misslyckas databasskrivningen raderas inga
   uppladdade bilder; nycklarna skrivs ut. Bara om databasen aldrig anropades
-  (uppladdningen misslyckades) tas körningens egna, nya bilder bort.
-- **Ta bort recept**: bilden raderas först efter bekräftad borttagning.
+  (uppladdningen misslyckades) tas körningens egna, nya bilder bort. En ersatt bild
+  raderas först efter bekräftad sparning, och bara om inget recept längre pekar på
+  den; misslyckas den kontrollen behålls bilden och nyckeln skrivs ut.
+- **Ta bort recept**: bilden raderas först efter bekräftad borttagning, och bara om
+  inget annat recept pekar på den.
 
 **Säkerhetsgarantier** (visade med tester och kod)
 

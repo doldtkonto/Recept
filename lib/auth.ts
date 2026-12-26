@@ -143,6 +143,22 @@ export function safeNextPath(next: string | null | undefined): string {
 }
 
 /**
+ * Målsidan efter inloggning (0307726e). Inloggningsformuläret skickar den i adressen, så att den
+ * finns även när förfrågan avvisas innan kroppen läses (spärren för inloggningsförsök, för stor
+ * eller trasig kropp). Annars används formulärets fält. Båda kontrolleras med safeNextPath.
+ */
+export function loginNextPath(requestUrl: string, formNext?: string | null): string {
+  let fromUrl: string | null = null;
+  try {
+    fromUrl = new URL(requestUrl).searchParams.get("next");
+  } catch {
+    fromUrl = null;
+  }
+  const next = safeNextPath(fromUrl);
+  return next !== "/" ? next : safeNextPath(formNext);
+}
+
+/**
  * Skydd mot CSRF för formulär som postas direkt till route handlers (inloggning, utloggning).
  * Webbläsare skickar alltid Origin vid POST; finns den måste den vara samma värd som förfrågan.
  */
