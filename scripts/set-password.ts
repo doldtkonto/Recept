@@ -70,9 +70,9 @@ const set = (name: string, value: string) => {
 
 set("PASSWORD_HASH", hash);
 if (!get("SESSION_SECRET")) set("SESSION_SECRET", randomBytes(32).toString("base64url"));
+// mode gäller bara när filen skapas – en befintlig fil får strikta behörigheter INNAN hemligheterna skrivs.
+if (existsSync(devVars)) chmodSync(devVars, 0o600);
 writeFileSync(devVars, lines.join("\n") + "\n", { mode: 0o600 });
-// mode gäller bara när filen skapas – en befintlig fil får strikta behörigheter här.
-chmodSync(devVars, 0o600);
 
 console.log("✓ Lösenordet är sparat som hash i .dev.vars.");
 console.log("  Starta om utvecklingsservern (npm run dev) om den är igång.");

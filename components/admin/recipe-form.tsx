@@ -95,6 +95,8 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
   };
   useEffect(
     () => () => {
+      // En bild som fortfarande förbereds ska kasseras (och frigöras) i stället för att visas.
+      imageChoice.current++;
       if (lastBlobPreview.current) URL.revokeObjectURL(lastBlobPreview.current);
     },
     [],
