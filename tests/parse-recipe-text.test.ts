@@ -294,3 +294,27 @@ describe("parseRecipeText – taggar, emoji och långa fält", () => {
     expect(r.warnings.length).toBeGreaterThan(0);
   });
 });
+
+// ---- Fynd från den uppföljande Qodo-granskningen ----
+
+describe("parseRecipeText – uppföljning", () => {
+  it("engelsk tidsetikett känns igen", () => {
+    const r = parseRecipeText("Cake\nTime: 45 minutes\nServings: 6\nIngredients\n2 eggs");
+    expect(r.minutes).toBe(45);
+    expect(r.servings).toBe(6);
+    expect(r.description).toBe("");
+  });
+  it("långa steg delas inte vid decimaltal", () => {
+    const sentence = "Tillsätt 1.5 dl grädde och låt sjuda under lock på svag värme. ";
+    const longStep = sentence.repeat(40).trim();
+    const r = parseRecipeText(`Gryta\nIngredienser\n1 lök\nGör så här\n1. ${longStep}`);
+    expect(r.steps.length).toBeGreaterThan(1);
+    expect(r.steps.join(" ")).toBe(longStep);
+    expect(r.steps.join(" ")).not.toContain("1. 5 dl");
+  });
+  it("ingrediens utan mängd som slutar med punkt avslutar inte listan", () => {
+    const r = parseRecipeText("Pannkakor\nIngredienser\n- 3 ägg\n- Salt och peppar.\n- 3 dl mjölk\n- Olja till stekning.");
+    expect(r.ingredients.map((i) => i.name)).toEqual(["ägg", "Salt och peppar.", "mjölk", "Olja till stekning."]);
+    expect(r.steps).toEqual([]);
+  });
+});

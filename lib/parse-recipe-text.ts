@@ -303,7 +303,7 @@ function chooseMinutes(times: TimeCandidate[]): number | null {
 }
 
 const META_LABEL_RE =
-  /^(tid|total tid|totaltid|tillagningstid|förberedelsetid|förberedelse|tillagning|ugnstid|arbetstid|aktiv tid|vilotid|portioner|antal portioner|antal|serverar|räcker till|prep time|cook time|total time|servings|serves)\s*:/iu;
+  /^(tid|total tid|totaltid|tillagningstid|förberedelsetid|förberedelse|tillagning|ugnstid|arbetstid|aktiv tid|vilotid|portioner|antal portioner|antal|serverar|räcker till|time|total time|prep time|prep|cook time|cooking time|cook|servings|serves|yield)\s*:/iu;
 const meta = (re: RegExp) => new RegExp(re.source, "giu");
 const FILLER_RE = /(?<!\p{L})(ca|cirka|ungefär|tid|total|totalt|och|för|à|a|räcker till|serverar)(?!\p{L})/giu;
 
@@ -328,7 +328,8 @@ const PLAIN_SUBHEAD_RE =
 /** Delar ett för långt steg vid meningsgränser (inget tas bort). */
 function splitLongStep(text: string, max = MAX_STEP): string[] {
   if (text.length <= max) return [text];
-  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [text];
+  // Bara skiljetecken FÖLJT AV mellanslag är meningsgräns – "1.5 dl" och "kl. 18" delas inte.
+  const sentences = text.split(/(?<=[.!?])\s+/);
   const out: string[] = [];
   let current = "";
   for (const raw of sentences) {
@@ -399,7 +400,7 @@ export function parseRecipeText(input: string): ParsedRecipe {
     }
   };
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const { text } = line;
 
     const chatter = chatterKind(text);
@@ -456,8 +457,17 @@ export function parseRecipeText(input: string): ParsedRecipe {
       }
       case "ing": {
         if (isSubheading(line) && parseLeading(text) === null) break; // "Till såsen:", "Till såsen"
-        // Utan steg-rubrik: en instruktion ("Vispa äggen.") avslutar ingredienslistan.
-        const instruction = line.marker === "number" || isSentence(text) || /[.!]$/.test(text);
+        // Utan steg-rubrik: en instruktion ("Vispa äggen.") avslutar ingredienslistan. En kort rad
+        // med punkt räknas bara som instruktion om den inte står i en punktlista och ingen senare
+        // rad i listan börjar med en mängd – annars är det en ingrediens som "Salt och peppar.".
+        const laterIngredient = () => {
+          for (const next of lines.slice(index + 1)) {
+            if (sectionHeading(next.text)) return false;
+            if (parseLeading(next.text) !== null) return true;
+          }
+          return false;
+        };
+        const instruction = line.marker === "number" || isSentence(text) || (/[.!]$/.test(text) && line.marker !== "bullet" && !laterIngredient());
         if (!hasStepHeading && instruction && ingredients.length > 0 && parseLeading(text) === null) {
           section = "steps";
           addStep(line);
