@@ -6,7 +6,7 @@ import { ArrowLeftIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { getAllCategories, getRecipeById, imageUrl } from "@/lib/db";
 
-export const metadata: Metadata = { title: "Redigera recept · Min kokbok" };
+export const metadata: Metadata = { title: "Redigera recept · Min matlagning" };
 
 export default async function EditRecipePage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);

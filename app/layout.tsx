@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Min kokbok",
+  title: "Min matlagning",
   description: "Mina utvalda recept och inköpslista.",
   robots: { index: false, follow: false },
 };
@@ -11,7 +11,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#171715",
+  themeColor: "#0e0c0a",
   colorScheme: "dark",
 };
 

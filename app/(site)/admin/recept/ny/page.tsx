@@ -5,7 +5,7 @@ import { ArrowLeftIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { getAllCategories } from "@/lib/db";
 
-export const metadata: Metadata = { title: "Nytt recept · Min kokbok" };
+export const metadata: Metadata = { title: "Nytt recept · Min matlagning" };
 
 export default async function NewRecipePage() {
   const categories = await getAllCategories();

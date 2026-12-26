@@ -4,7 +4,7 @@ import { CategoryManager } from "@/components/admin/category-manager";
 import { PageHeader } from "@/components/page-header";
 import { getAllCategories } from "@/lib/db";
 
-export const metadata: Metadata = { title: "Kategorier · Min kokbok" };
+export const metadata: Metadata = { title: "Kategorier · Min matlagning" };
 
 export default async function CategoriesPage() {
   const categories = await getAllCategories();

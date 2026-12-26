@@ -179,3 +179,22 @@ export function CloseIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** Gaffel och kniv – kategori */
+export function CutleryIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7.5 4v5.5M5.25 4v4.25a2.25 2.25 0 0 0 4.5 0V4M7.5 10.5V20" />
+      <path d="M16.75 20V4c-1.9 1.2-2.75 3.6-2.75 6.5V13h2.75" />
+    </Icon>
+  );
+}
+
+/** Pil åt höger – länkar som "Se receptet" */
+export function ArrowRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </Icon>
+  );
+}

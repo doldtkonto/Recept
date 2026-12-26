@@ -34,7 +34,7 @@ export function SiteNav() {
       <header className="border-b border-line/70">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8 md:h-20">
           <Link href="/" className="font-serif text-[1.65rem] font-medium tracking-wide text-cream md:text-3xl">
-            Min kokbok
+            Min matlagning
           </Link>
 
           <nav aria-label="Huvudmeny" className="hidden items-center gap-9 md:flex">

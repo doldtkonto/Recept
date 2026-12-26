@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "Logga in · Min kokbok" };
+export const metadata: Metadata = { title: "Logga in · Min matlagning" };
 
 const messages: Record<string, string> = {
   "fel-losenord": "Fel lösenord. Försök igen.",
@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="flex min-h-dvh items-center justify-center px-5 py-12">
       <div className="w-full max-w-sm">
         <div className="text-center">
-          <h1 className="font-serif text-5xl font-medium tracking-wide text-cream">Min kokbok</h1>
+          <h1 className="font-serif text-5xl font-medium tracking-wide text-cream">Min matlagning</h1>
           <div className="mx-auto mt-5 h-px w-12 bg-brass/70" />
         </div>
 

@@ -1,4 +1,4 @@
-# Min kokbok
+# Min matlagning
 
 En privat digital kokbok för mina utvalda recept – med sökning, kategorier,
 portionsomräkning och en inköpslista som fungerar bra i mobilen.
@@ -172,13 +172,30 @@ app/(site)/            sidor bakom inloggningen (recept, inköpslista, admin)
 app/logga-in/          inloggningssidan
 app/api/auth/          in- och utloggning
 app/bilder/            visar receptbilder från bildlagringen (KV)
-components/            gränssnittskomponenter
+app/images/            startsidans hero-bild i flera storlekar (WebP)
+components/            gränssnittskomponenter (startsidans delar i components/home/)
 lib/                   logik: databas, sökning, mängder, bilder, inloggning
 migrations/            databasmigreringar (D1)
 scripts/               set-password, import, screenshots
 tests/                 tester och testdata (tests/fixtures/)
 proxy.ts               kräver inloggning för hela webbplatsen
 ```
+
+### Design
+
+Mörk och varm: kolsvart, espresso, gräddvit text och champagnefärgade accenter.
+Färgerna finns som variabler i `app/globals.css` och gäller hela webbplatsen;
+`tests/design-contrast.test.ts` kontrollerar att text och bakgrund klarar WCAG AA.
+
+Startsidan består av en hero med sökning och kategorier, dagens recept
+(`lib/featured.ts` – ett av recepten med bild, byts vid midnatt svensk tid och visas
+inte när man söker), receptgalleriet och en avslutning.
+
+**Hero-bilden** (`app/images/hero-*.webp`) är dekorativ och paketeras av Vite som
+typsnitten. Den levereras därför **utan inloggning** under `/_next/static/media/`
+– lägg aldrig receptbilder eller annat privat innehåll där. Ägaren har bekräftat
+rätten att använda bilden. Bilderna är skapade från originalet med Pillow i
+bredderna 960–2560 px, plus en tätare beskärning för mobil (480–1080 px).
 
 ### Databas
 

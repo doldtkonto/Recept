@@ -32,16 +32,17 @@
 }
 
 @theme {
-  /* Palett */
-  --color-ink: #171715;       /* huvudbakgrund */
-  --color-panel: #24231f;     /* kort och paneler */
-  --color-panel-raised: #2c2b26;
-  --color-line: #3a3832;      /* tunna ramar */
-  --color-cream: #f1ede4;     /* primär text */
-  --color-muted: #aaa397;     /* sekundär text */
-  --color-brass: #b69a70;     /* accent */
-  --color-brass-light: #c9b08a;
-  --color-olive: #626653;     /* diskret accent */
+  /* Palett – mörk och varm: kolsvart, espresso, gräddvitt och champagne.
+     Kontrast (WCAG AA) kontrolleras i tests/design-contrast.test.ts. */
+  --color-ink: #0e0c0a;       /* huvudbakgrund, kolsvart */
+  --color-panel: #1b1511;     /* kort och paneler, espresso */
+  --color-panel-raised: #241c16;
+  --color-line: #3b3029;      /* tunna linjer */
+  --color-cream: #f3ece0;     /* primär text, gräddvit */
+  --color-muted: #b5a998;     /* sekundär text */
+  --color-brass: #c9a66b;     /* accent, champagne */
+  --color-brass-light: #dcc08e;
+  --color-olive: #6b6a55;     /* diskret accent */
 
   /* Typografi */
   --font-serif: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
@@ -56,6 +57,8 @@
 
 html {
   background: var(--color-ink);
+  /* Startsidans hero går kant i kant: ingen horisontell rullning av den. */
+  overflow-x: clip;
 }
 
 body {

@@ -13,7 +13,7 @@ type Params = Promise<{ slug: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const recipe = await getRecipe((await params).slug);
-  return { title: recipe ? `${recipe.title} · Min kokbok` : "Receptet finns inte · Min kokbok" };
+  return { title: recipe ? `${recipe.title} · Min matlagning` : "Receptet finns inte · Min matlagning" };
 }
 
 export default async function RecipePage({ params }: { params: Params }) {

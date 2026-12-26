@@ -6,7 +6,7 @@ import { BookIcon, PenIcon, PlusIcon } from "@/components/icons";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { getAdminRecipes, imageUrl } from "@/lib/db";
 
-export const metadata: Metadata = { title: "Admin · Min kokbok" };
+export const metadata: Metadata = { title: "Admin · Min matlagning" };
 
 export default async function AdminPage() {
   const recipes = await getAdminRecipes();
