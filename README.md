@@ -84,6 +84,22 @@ Välj **Admin** i menyn. Där finns två flikar: **Recept** och **Kategorier**.
 Saknas något (t.ex. titel eller ett steg) markeras fältet och inget sparas
 förrän det är rättat. Det du redan skrivit finns kvar.
 
+### Snabbimportera ett recept från text
+
+Har du ett recept från ChatGPT, Claude eller en receptblogg går det fortare så här:
+
+1. Gå till **Admin** och tryck **Snabbimport**.
+2. Klistra in hela texten i rutan och tryck **Tolka recept**.
+3. Titel, beskrivning, portioner, tid, ingredienser och steg fylls i automatiskt
+   i det vanliga receptformuläret. Inledande och avslutande pratrader
+   (*"Här är ett gott recept!"*, *"Smaklig måltid!"*) tas bort. En rad som
+   `Taggar: Fika, Bakning` blir kategorier.
+4. Kontrollera och rätta fälten, lägg gärna till en bild, och tryck **Spara recept**.
+
+Inget sparas förrän du trycker Spara. Tolkningen sker helt i webbläsaren (ingen
+AI-tjänst anropas). Mängder som anges som intervall (*2–3 msk*) och avsnitt som
+*Tips* eller *Servering* förs inte över automatiskt – lägg till dem för hand.
+
 ### Redigera ett recept
 
 - Öppna receptet och tryck **Redigera** längst ner – eller gå till **Admin**
@@ -163,6 +179,14 @@ Lokal databas och lokala bilder sparas i `.wrangler/state/` (ingår inte i git).
 | `npm run screenshots -- / /inkopslista` | Skärmbilder i mobil-, surfplatte- och datorstorlek (kräver `npm run dev`) |
 | `npm run import -- <fil.json> --local` | Valfri massimport (se nedan) |
 | `npm run deploy` | Bygg och deploya till Cloudflare (se *Driftsättning*) |
+
+> **Känt, ej utrett (2026-12-26):** Vid en körning av `npm test` fallerade ett
+> enstaka test som sedan gick igenom vid tre nya körningar. Vilket test det var
+> sparades inte. Om det händer igen: kör
+> `npm test -- --reporter=verbose 2>&1 | tee test.log` och sök efter `FAIL` i
+> `test.log`, så syns testets namn och felet. Hela sviten tar drygt en minut;
+> ett tidsberoende test eller gränsen `testTimeout` (60 s) i `vitest.config.ts`
+> är tänkbara orsaker.
 
 ### Projektstruktur
 

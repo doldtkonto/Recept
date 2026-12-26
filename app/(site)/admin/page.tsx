@@ -15,13 +15,22 @@ export default async function AdminPage() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <PageHeader title="Admin" intro="Lägg till, redigera och ta bort recept." />
-        <Link
-          href="/admin/recept/ny"
-          className="mb-10 inline-flex items-center gap-2 rounded-xl bg-brass px-5 py-3 text-[0.78rem] font-semibold uppercase tracking-[0.16em] text-ink transition-colors hover:bg-brass-light md:mb-14"
-        >
-          <PlusIcon size={17} />
-          Nytt recept
-        </Link>
+        <div className="mb-10 flex flex-wrap gap-3 md:mb-14">
+          <Link
+            href="/admin/recept/snabbimport"
+            className="inline-flex items-center gap-2 rounded-xl border border-line px-5 py-3 text-[0.78rem] uppercase tracking-[0.16em] text-cream transition-colors hover:border-brass/60"
+          >
+            <PenIcon size={17} />
+            Snabbimport
+          </Link>
+          <Link
+            href="/admin/recept/ny"
+            className="inline-flex items-center gap-2 rounded-xl bg-brass px-5 py-3 text-[0.78rem] font-semibold uppercase tracking-[0.16em] text-ink transition-colors hover:bg-brass-light"
+          >
+            <PlusIcon size={17} />
+            Nytt recept
+          </Link>
+        </div>
       </div>
 
       <AdminTabs active="recept" />
