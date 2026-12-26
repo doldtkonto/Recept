@@ -10,20 +10,14 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildImportSql, sqlValue, type ImportRecipe } from "../lib/import-sql.ts";
+import { checkImage } from "../lib/image.ts";
 import { formatIssues, recipeSchema, type Recipe } from "../lib/recipe.ts";
 
 const DB = "kokbok-db";
 const IMAGE_BINDING = "IMAGES"; // Workers KV-namnrymden för bilder (se wrangler.jsonc)
-const IMAGE_TYPES: Record<string, string> = {
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-};
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const wranglerBin = join(root, "node_modules", ".bin", "wrangler");
@@ -50,7 +44,10 @@ if (remote && !args.includes("--yes")) {
 
 const target = remote ? ["--remote"] : ["--local", ...(persistTo ? ["--persist-to", persistTo] : [])];
 
-function wrangler(cmd: string[]): string {
+class WranglerError extends Error {}
+
+/** Kör wrangler. Avbryter importen vid fel, om inte throwOnError anges (för städning först). */
+function wrangler(cmd: string[], throwOnError = false): string {
   try {
     return execFileSync(wranglerBin, cmd, {
       cwd: root,
@@ -60,7 +57,9 @@ function wrangler(cmd: string[]): string {
     });
   } catch (e) {
     const err = e as { stderr?: string; stdout?: string };
-    fail([`wrangler ${cmd.slice(0, 3).join(" ")} misslyckades:`, (err.stderr || err.stdout || String(e)).trim()]);
+    const lines = [`wrangler ${cmd.slice(0, 3).join(" ")} misslyckades:`, (err.stderr || err.stdout || String(e)).trim()];
+    if (throwOnError) throw new WranglerError(lines.join("\n"));
+    fail(lines);
   }
 }
 
@@ -98,22 +97,20 @@ const images: { slug: string; path: string; key: string; type: string }[] = [];
 for (const r of recipes) {
   if (!r.image) continue;
   const path = resolve(jsonDir, r.image);
-  const type = IMAGE_TYPES[extname(path).toLowerCase()];
   if (!existsSync(path)) {
     errors.push(`"${r.title}" › bilden finns inte: ${r.image}`);
     continue;
   }
-  if (!type) {
-    errors.push(`"${r.title}" › bildformatet stöds inte (använd jpg, png eller webp): ${r.image}`);
-    continue;
-  }
+  // Samma kontroll som bilder från admin-formuläret: typen avgörs av filens innehåll
+  // (magiska bytes), inte filändelsen, och samma storleksgräns gäller.
   const bytes = readFileSync(path);
-  if (bytes.length > MAX_IMAGE_BYTES) {
-    errors.push(`"${r.title}" › bilden är större än 10 MB: ${r.image}`);
+  const checked = checkImage(new Uint8Array(bytes));
+  if ("error" in checked) {
+    errors.push(`"${r.title}" › ${checked.error} (${r.image})`);
     continue;
   }
   const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
-  images.push({ slug: r.slug, path, type, key: `recipes/${r.slug}-${hash}${extname(path).toLowerCase()}` });
+  images.push({ slug: r.slug, path, type: checked.type, key: `recipes/${r.slug}-${hash}.${checked.ext}` });
 }
 
 if (errors.length) fail(["Importen avbröts, inget har sparats:", ...errors.map((e) => `  ${e}`)]);
@@ -128,10 +125,27 @@ const existing = new Map<string, string | null>(
 
 // ---- ladda upp nya bilder ----
 const imageKeyBySlug = new Map<string, string>();
+/** Bilder som laddats upp i denna körning – tas bort igen om databasskrivningen misslyckas. */
+const uploaded: string[] = [];
+const removeUploaded = () => {
+  for (const key of uploaded) {
+    try {
+      wrangler(["kv", "key", "delete", key, "--binding", IMAGE_BINDING, ...target], true);
+    } catch {
+      console.error(`  ! kunde inte ta bort uppladdad bild: ${key}`);
+    }
+  }
+};
 for (const img of images) {
   imageKeyBySlug.set(img.slug, img.key);
   if (existing.get(img.slug) === img.key) continue; // samma bild som redan finns
-  wrangler(["kv", "key", "put", img.key, "--binding", IMAGE_BINDING, ...target, "--path", img.path, "--metadata", JSON.stringify({ contentType: img.type })]);
+  try {
+    wrangler(["kv", "key", "put", img.key, "--binding", IMAGE_BINDING, ...target, "--path", img.path, "--metadata", JSON.stringify({ contentType: img.type })], true);
+  } catch (e) {
+    removeUploaded();
+    fail([(e as Error).message, "Importen avbröts; bilder som hann laddas upp har tagits bort."]);
+  }
+  uploaded.push(img.key);
   console.log(`  ↑ bild: ${img.key}`);
 }
 
@@ -141,7 +155,13 @@ const tmp = mkdtempSync(join(tmpdir(), "kokbok-import-"));
 try {
   const sqlFile = join(tmp, "import.sql");
   writeFileSync(sqlFile, buildImportSql(toImport));
-  wrangler(["d1", "execute", DB, ...target, "--file", sqlFile]);
+  wrangler(["d1", "execute", DB, ...target, "--file", sqlFile], true);
+} catch (e) {
+  // Databasen skrevs inte (importen körs som en transaktion): ta bort de nya bilderna,
+  // så att de inte blir kvar i bildlagringen utan något recept som pekar på dem.
+  rmSync(tmp, { recursive: true, force: true });
+  removeUploaded();
+  fail([(e as Error).message, "Inget sparades i databasen; nyss uppladdade bilder har tagits bort."]);
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

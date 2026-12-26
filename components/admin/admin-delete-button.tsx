@@ -4,10 +4,10 @@ import { useState, useTransition } from "react";
 import { deleteRecipeFromAdmin } from "@/app/(site)/admin/actions";
 import { TrashIcon } from "../icons";
 
-export function AdminDeleteButton({ id, title }: { id: number; title: string }) {
+export function AdminDeleteButton({ id, title, version }: { id: number; title: string; version: string }) {
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!confirming) {
     return (
@@ -32,8 +32,9 @@ export function AdminDeleteButton({ id, title }: { id: number; title: string }) 
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
-            setFailed(false);
-            await deleteRecipeFromAdmin(id).catch(() => setFailed(true));
+            setError(null);
+            const result = await deleteRecipeFromAdmin(id, version).catch(() => ({ error: "Ingen anslutning" }));
+            if (result.error) setError(result.error);
           })
         }
         className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brass px-3 text-xs font-semibold uppercase tracking-[0.12em] text-brass-light hover:bg-brass/15 disabled:opacity-60"
@@ -41,9 +42,9 @@ export function AdminDeleteButton({ id, title }: { id: number; title: string }) 
         <TrashIcon size={14} />
         {pending ? "Tar bort …" : "Ta bort"}
       </button>
-      {failed ? (
-        <span role="alert" className="text-xs text-brass-light">
-          Ingen anslutning
+      {error ? (
+        <span role="alert" className="max-w-56 text-xs text-brass-light">
+          {error}
         </span>
       ) : null}
     </div>

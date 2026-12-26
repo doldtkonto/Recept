@@ -1,7 +1,7 @@
 // Kör importskriptet på riktigt (via Wrangler) mot en tillfällig lokal D1 och KV,
 // så att utvecklingsdatabasen inte påverkas.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -44,7 +44,9 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "kokbok-test-"));
   state = join(dir, "state");
   copyFileSync("tests/fixtures/testbild.png", join(dir, "bild1.png"));
-  writeFileSync(join(dir, "bild2.png"), Buffer.concat([Buffer.from("annan"), Buffer.alloc(10)]));
+  // En riktig PNG med annat innehåll (annan hash) än bild1.png.
+  writeFileSync(join(dir, "bild2.png"), Buffer.concat([readFileSync("tests/fixtures/testbild.png"), Buffer.from("annan")]));
+  writeFileSync(join(dir, "inte-en-bild.png"), Buffer.from("detta är text, ingen bild"));
   execFileSync(wrangler, ["d1", "migrations", "apply", "kokbok-db", "--local", "--persist-to", state], { env, stdio: "ignore" });
 }, 60_000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -85,6 +87,14 @@ describe("npm run import", () => {
     expect(res.stderr).toContain("Importen avbröts, inget har sparats");
     expect(res.stderr).toContain("recept 2 (Trasigt) › ingredients: Receptet behöver minst en ingrediens");
     expect(query("SELECT COUNT(*) AS n FROM recipes")[0].n).toBe(1);
+  });
+
+  it("fil med bildändelse men utan bildinnehåll nekas", () => {
+    const before = query("SELECT image_key FROM recipes");
+    const res = runImport(writeRecipes([{ ...base, image: "inte-en-bild.png" }]));
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toContain("Filen är ingen bild i formatet JPEG, PNG eller WebP.");
+    expect(query("SELECT image_key FROM recipes")).toEqual(before);
   });
 
   it("saknad bildfil ger tydligt fel", () => {

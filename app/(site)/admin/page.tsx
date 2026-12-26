@@ -57,7 +57,7 @@ export default async function AdminPage() {
                   <span className="hidden sm:inline">Redigera</span>
                   <span className="sr-only sm:hidden">Redigera {r.title}</span>
                 </Link>
-                <AdminDeleteButton id={r.id} title={r.title} />
+                <AdminDeleteButton id={r.id} title={r.title} version={r.updatedAt} />
               </li>
             ))}
           </ul>

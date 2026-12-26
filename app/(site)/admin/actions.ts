@@ -20,6 +20,19 @@ const CONFLICT_MESSAGE =
 
 const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
+/**
+ * Tar bort en bild ur bildlagringen, men bara om inget recept pekar på den. Bildnyckeln beror på
+ * slug och innehåll, så två samtidiga sparningar med samma bild delar nyckel – den som misslyckas
+ * får inte radera bilden som den lyckade sparningen just började använda.
+ */
+async function deleteImageIfUnused(key: string) {
+  const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(key).first();
+  if (!used) await deleteImage(key);
+}
+
+const DELETE_CONFLICT_MESSAGE =
+  "Receptet har ändrats på en annan enhet sedan sidan öppnades, så det togs inte bort. Ladda om sidan och kontrollera innan du tar bort det.";
+
 function revalidateAll(slug?: string) {
   revalidatePath("/");
   revalidatePath("/admin");
@@ -107,7 +120,7 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
     await env.DB.batch(writes.map((w) => env.DB.prepare(w.sql).bind(...w.params)));
   } catch (e) {
     // Inget sparades – ta bort den nyss uppladdade bilden så att den inte blir kvar.
-    if (newImageKey && newImageKey !== existing?.image_key) await deleteImage(newImageKey);
+    if (newImageKey && newImageKey !== existing?.image_key) await deleteImageIfUnused(newImageKey);
     // Versionskontrollen avbröt sparningen: receptet ändrades (eller togs bort) på en annan enhet.
     if (existing) {
       const now = await env.DB.prepare(`SELECT updated_at FROM recipes WHERE id = ?`).bind(id).first<{ updated_at: string }>();
@@ -119,22 +132,32 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
 
   // Ersatt eller borttagen bild tas bort ur bildlagringen.
   if (existing?.image_key && existing.image_key !== finalImageKey) {
-    await deleteImage(existing.image_key);
+    await deleteImageIfUnused(existing.image_key);
   }
 
   revalidateAll(slug);
   redirect(`/recept/${slug}`);
 }
 
-export async function deleteRecipeFromAdmin(id: number): Promise<void> {
+/**
+ * Tar bort ett recept från adminlistan. version: receptets updated_at när listan visades –
+ * har receptet ändrats sedan dess (t.ex. på en annan enhet) tas det inte bort.
+ */
+export async function deleteRecipeFromAdmin(id: number, version: string): Promise<{ error?: string }> {
   await requireSession();
-  if (!isId(id)) return;
-  const row = await env.DB.prepare(`SELECT slug, image_key FROM recipes WHERE id = ?`).bind(id).first<{ slug: string; image_key: string | null }>();
-  if (row) {
-    await env.DB.prepare(`DELETE FROM recipes WHERE id = ?`).bind(id).run();
-    if (row.image_key) await deleteImage(row.image_key);
+  if (!isId(id) || typeof version !== "string" || !version || version.length > 40) return { error: "Ogiltig förfrågan. Ladda om sidan." };
+  const row = await env.DB.prepare(`DELETE FROM recipes WHERE id = ? AND updated_at = ? RETURNING slug, image_key`)
+    .bind(id, version)
+    .first<{ slug: string; image_key: string | null }>();
+  if (!row) {
+    const exists = await env.DB.prepare(`SELECT 1 FROM recipes WHERE id = ?`).bind(id).first();
+    revalidateAll();
+    // Finns inte längre: redan borttaget på en annan enhet – målet är uppnått.
+    return exists ? { error: DELETE_CONFLICT_MESSAGE } : {};
   }
-  revalidateAll(row?.slug);
+  if (row.image_key) await deleteImageIfUnused(row.image_key);
+  revalidateAll(row.slug);
+  return {};
 }
 
 // ---- Kategorier ----

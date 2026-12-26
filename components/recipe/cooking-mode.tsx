@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { EMPTY_PROGRESS, parseProgress, progressKey, recipeSignature, serializeProgress, type CookingProgress } from "@/lib/cooking-progress";
 import { formatQuantity, scaleQuantity } from "@/lib/quantity";
 import { createWakeLock, wakeLockMessage, type WakeLockStatus } from "@/lib/wake-lock";
@@ -41,15 +42,21 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   // Sparade bockar läses först i webbläsaren (sessionStorage finns inte på servern).
-  const loaded = useRef(false);
+  // Effekten bara LÄSER – den kan köras flera gånger (t.ex. Reacts dubbelkörning i utvecklingsläge)
+  // utan att något skrivs över. Skrivning sker bara när du själv bockar av eller återställer.
   useEffect(() => {
     setProgress(readProgress(slug, signature));
-    loaded.current = true;
   }, [slug, signature]);
-  useEffect(() => {
-    if (loaded.current) writeProgress(slug, signature, progress);
-  }, [slug, signature, progress]);
+
+  const updateProgress = (update: (p: CookingProgress) => CookingProgress) =>
+    setProgress((p) => {
+      const next = update(p);
+      writeProgress(slug, signature, next);
+      return next;
+    });
 
   // Skärmlås medan läget är öppet; släpps när läget stängs eller komponenten försvinner.
   useEffect(() => {
@@ -65,6 +72,9 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
     const root = document.documentElement;
     const previousOverflow = root.style.overflow;
     root.style.overflow = "hidden";
+    // Allt utom läget görs overksamt (inert): Tab, klick och skärmläsare når inte sidan bakom.
+    const background = [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el !== dialogRef.current && !el.inert);
+    for (const el of background) el.inert = true;
     headingRef.current?.focus();
 
     // Ett eget historiksteg gör att mobilens bakåtknapp stänger läget i stället för att lämna sidan.
@@ -81,6 +91,7 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("keydown", onKey);
       root.style.overflow = previousOverflow;
+      for (const el of background) el.inert = false;
       triggerButton?.focus();
     };
   }, [open]);
@@ -92,7 +103,7 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   }
 
   const toggle = (list: "ingredients" | "steps", value: number) =>
-    setProgress((p) => ({ ...p, [list]: p[list].includes(value) ? p[list].filter((v) => v !== value) : [...p[list], value] }));
+    updateProgress((p) => ({ ...p, [list]: p[list].includes(value) ? p[list].filter((v) => v !== value) : [...p[list], value] }));
 
   const doneIngredients = ingredients.filter((i) => progress.ingredients.includes(i.id)).length;
   const doneSteps = steps.filter((_, i) => progress.steps.includes(i)).length;
@@ -118,8 +129,9 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
         Lagningsläge
       </button>
 
-      {open ? (
-        <div role="dialog" aria-modal="true" aria-labelledby={headingId} className="fixed inset-0 z-[60] flex flex-col bg-ink text-cream">
+      {open
+        ? createPortal(
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={headingId} className="fixed inset-0 z-[60] flex flex-col bg-ink text-cream">
           {/* Fast rad överst: titel, status och knappar */}
           <div className="border-b border-line/70 bg-ink px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 sm:px-8">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2">
@@ -128,7 +140,7 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
               </h2>
               <button
                 type="button"
-                onClick={() => setProgress(EMPTY_PROGRESS)}
+                onClick={() => updateProgress(() => EMPTY_PROGRESS)}
                 disabled={!anyChecked}
                 className="min-h-12 flex-1 rounded-xl border border-line px-3 text-xs sm:flex-none uppercase tracking-[0.12em] text-cream transition-colors hover:border-brass/60 disabled:opacity-35 sm:px-4 sm:tracking-[0.16em]"
               >
@@ -238,8 +250,10 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
               </section>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

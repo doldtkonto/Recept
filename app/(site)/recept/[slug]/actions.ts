@@ -14,14 +14,31 @@ function refresh(slug: string) {
   revalidatePath("/");
 }
 
-export async function deleteRecipe(slug: string): Promise<void> {
+const DELETE_CONFLICT_MESSAGE =
+  "Receptet har ändrats på en annan enhet sedan sidan öppnades, så det togs inte bort. Ladda om sidan och kontrollera innan du tar bort det.";
+
+/**
+ * Tar bort receptet. version: receptets updated_at när sidan visades – har receptet ändrats
+ * sedan dess (t.ex. på en annan enhet) tas det inte bort, så att nyare ändringar inte går förlorade.
+ */
+export async function deleteRecipe(slug: string, version: string): Promise<{ error?: string }> {
   await requireSession();
-  if (typeof slug !== "string" || slug.length > 300) return;
-  const row = await env.DB.prepare(`SELECT image_key FROM recipes WHERE slug = ?`).bind(slug).first<{ image_key: string | null }>();
-  if (row) {
-    // Ingredienser, steg och kategorikopplingar tas bort automatiskt (ON DELETE CASCADE).
-    await env.DB.prepare(`DELETE FROM recipes WHERE slug = ?`).bind(slug).run();
-    if (row.image_key) await deleteImage(row.image_key);
+  if (typeof slug !== "string" || slug.length > 300 || typeof version !== "string" || !version || version.length > 40) {
+    return { error: "Ogiltig förfrågan. Ladda om sidan." };
+  }
+  // Ingredienser, steg och kategorikopplingar tas bort automatiskt (ON DELETE CASCADE).
+  const row = await env.DB.prepare(`DELETE FROM recipes WHERE slug = ? AND updated_at = ? RETURNING image_key`)
+    .bind(slug, version)
+    .first<{ image_key: string | null }>();
+  if (!row) {
+    const exists = await env.DB.prepare(`SELECT 1 FROM recipes WHERE slug = ?`).bind(slug).first();
+    if (exists) {
+      refresh(slug);
+      return { error: DELETE_CONFLICT_MESSAGE };
+    }
+  } else if (row.image_key) {
+    const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(row.image_key).first();
+    if (!used) await deleteImage(row.image_key);
   }
   refresh(slug);
   redirect("/");

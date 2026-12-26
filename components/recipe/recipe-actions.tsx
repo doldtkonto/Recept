@@ -8,7 +8,7 @@ import { PenIcon, TrashIcon } from "../icons";
 const pill =
   "inline-flex items-center gap-2.5 rounded-full border px-5 py-3 text-[0.78rem] font-medium uppercase tracking-[0.14em] transition-colors disabled:opacity-60";
 
-export function RecipeActions({ id, slug, title }: { id: number; slug: string; title: string }) {
+export function RecipeActions({ id, slug, title, version }: { id: number; slug: string; title: string; version: string }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDelete] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +42,8 @@ export function RecipeActions({ id, slug, title }: { id: number; slug: string; t
             onClick={() =>
               startDelete(async () => {
                 setError(null);
-                await deleteRecipe(slug).catch(() => setError("Ingen anslutning – inget ändrades. Försök igen när du har nät."));
+                const result = await deleteRecipe(slug, version).catch(() => ({ error: "Ingen anslutning – inget ändrades. Försök igen när du har nät." }));
+                if (result?.error) setError(result.error);
               })
             }
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brass px-4 text-xs font-semibold uppercase tracking-[0.14em] text-brass-light transition-colors hover:bg-brass/15 disabled:opacity-60"

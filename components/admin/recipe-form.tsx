@@ -117,10 +117,18 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
   };
 
   // ---- Bild ----
+  // Varje bildval får ett nummer; bara det senaste valets resultat används, även om ett
+  // tidigare (större) val blir klart senare.
+  const imageChoice = useRef(0);
   async function onImageChosen(file: File | undefined) {
     if (!file) return;
+    const choice = ++imageChoice.current;
     setImageBusy(true);
     const result = await prepareImage(file);
+    if (choice !== imageChoice.current) {
+      if ("previewUrl" in result) URL.revokeObjectURL(result.previewUrl);
+      return;
+    }
     setImageBusy(false);
     if (fileInput.current) fileInput.current.value = "";
     if ("error" in result) {
@@ -135,6 +143,8 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
   }
 
   function onRemoveImage() {
+    imageChoice.current++; // en bild som fortfarande förbereds ska inte dyka upp efteråt
+    setImageBusy(false);
     setImageBlob(null);
     setImagePreview(null);
     setRemoveImage(Boolean(initial.imageUrl));
