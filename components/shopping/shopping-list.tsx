@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { addOwnItem, clearAll, clearChecked, deleteItem, setItemChecked, type ListResult } from "@/app/(site)/inkopslista/actions";
 import type { ShoppingRow } from "@/lib/db";
+import { textAfterSubmit } from "@/lib/form-sync";
 import { newRequestKey } from "@/lib/idempotency";
 import { formatQuantity } from "@/lib/quantity";
 import { CheckIcon, CloseIcon, ListIcon, PlusIcon, TrashIcon } from "../icons";
@@ -28,7 +29,7 @@ const OFFLINE = "Ingen anslutning – ändringen sparades inte. Försök igen n�
 const REFRESH_MS = 30_000;
 
 /** Varan så som den visas – servern ändrar bara varor som fortfarande ser likadana ut. */
-const seen = (item: ShoppingRow) => ({ id: item.id, quantity: item.quantity });
+const seen = (item: ShoppingRow) => ({ id: item.id, quantity: item.quantity, checked: item.checked });
 
 function keptMessage(kept: number) {
   return `${kept} ${kept === 1 ? "vara behölls eftersom den" : "varor behölls eftersom de"} ändrats på en annan enhet.`;
@@ -118,15 +119,16 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
     // Engångsnyckel: skickas samma text igen (t.ex. efter ett nätverksavbrott) används samma
     // nyckel, så varan läggs aldrig till två gånger även om första försöket gick fram.
     if (pendingKey.current?.text !== text) pendingKey.current = { text, key: newRequestKey() };
-    const { key } = pendingKey.current;
+    const submitted = pendingKey.current;
     startAdding(async () => {
       try {
-        const res = await addOwnItem(text, key);
+        const res = await addOwnItem(submitted.text, submitted.key);
         if (res.error) setError(res.error);
         else {
-          pendingKey.current = null;
+          // Bara den här sparningens nyckel och text släpps – en vara du hunnit börja skriva behålls.
+          if (pendingKey.current === submitted) pendingKey.current = null;
           setError(null);
-          setText("");
+          setText((current) => textAfterSubmit(current, submitted.text));
         }
       } catch {
         // Texten ligger kvar i fältet så att den kan skickas igen.

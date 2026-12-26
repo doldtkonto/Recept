@@ -162,6 +162,7 @@ Lokal databas och lokala bilder sparas i `.wrangler/state/` (ingår inte i git).
 | `npm run types` | Uppdatera typer för bindningar efter ändring i `wrangler.jsonc` |
 | `npm run screenshots -- / /inkopslista` | Skärmbilder i mobil-, surfplatte- och datorstorlek (kräver `npm run dev`) |
 | `npm run import -- <fil.json> --local` | Valfri massimport (se nedan) |
+| `npm run image-audit -- --local` | Granska receptbilderna (bara läsning, se *Bildstädning*) |
 | `npm run deploy` | Bygg och deploya till Cloudflare (se *Driftsättning*) |
 
 ### Projektstruktur
@@ -238,6 +239,81 @@ Tabeller: `recipes`, `categories`, `recipe_categories`, `ingredients`, `steps`,
 - Säkerhetstest mot en lokal körning av produktionsbygget:
   `npm run security-check` (instruktioner i `scripts/security-check.ts`; vägrar
   köras mot annat än localhost).
+
+### Bildstädning
+
+Receptbilder ligger i bildlagringen (Workers KV) och receptet pekar på sin bild med
+en nyckel i databasen (`recipes.image_key`). Regeln är: **hellre en oanvänd bild
+kvar än en bild som ett recept pekar på raderad.**
+
+**Så fungerar det**
+
+- Varje uppladdning, både i admin och vid import, får en ny, slumpad nyckel
+  (`recipes/<slug>-<12 hex>.<ext>`). En nyckel används bara av ett recept och skrivs
+  aldrig över.
+- Bilden laddas upp först och kopplas till receptet i den versionskontrollerade
+  databassparningen. Den gamla bilden tas bort först när sparningen är bekräftad.
+- **Admin, misslyckad sparning** (`lib/save-image-cleanup.ts`): den nya bilden tas
+  bara bort när felet bevisligen är versionskontrollen – den första satsen i
+  sparningens transaktion, så ingen skrivning har körts – och receptet varken pekar
+  på den nya bilden eller har kvar sin gamla version. Vid alla andra fel
+  (nätverksfel, tidsgräns, okänt databasfel, nytt recept) behålls bilden och en
+  varning loggas: `saveRecipe: behåller uppladdad bild <nyckel> (<orsak>)`.
+- **Import** (`lib/import-run.ts`): misslyckas databasskrivningen raderas inga
+  uppladdade bilder; nycklarna skrivs ut. Bara om databasen aldrig anropades
+  (uppladdningen misslyckades) tas körningens egna, nya bilder bort.
+- **Ta bort recept**: bilden raderas först efter bekräftad borttagning.
+
+**Säkerhetsgarantier** (visade med tester och kod)
+
+- En misslyckad eller parallell import, eller en misslyckad sparning i admin, raderar
+  aldrig en bild som ett annat recept eller en annan lyckad sparning använder
+  (`tests/import-run.test.ts`, `tests/save-image-cleanup.test.ts`).
+- Vid okänt databasresultat – även när skrivningen faktiskt gick igenom men svaret
+  försvann – raderas ingen uppladdad bild.
+- Versionen (`updated_at`) ökar vid varje skrivning, så en inaktuell sparning kan
+  inte genomföras senare.
+
+**Produktionsantaganden som inte är verifierade mot Cloudflare**
+
+- D1 formulerar versionskontrollens fel som `malformed JSON`. Stämmer det inte känns
+  konflikten inte igen och bilden **behålls** (säkert, men en oanvänd bild blir kvar).
+- En D1-batch avbryts vid första fel och rullas tillbaka, och D1 gör inte egna nya
+  försök vid skrivningar. Ett nytt försök efter en lyckad skrivning fångas ändå av
+  kontrollen att receptet pekar på den nya bilden.
+- Läsningar går till databasens primära instans (koden använder inte D1:s Sessions
+  API). Börjar Sessions API användas måste städningen granskas på nytt.
+- Att importen till produktion (`--remote --file`) är allt-eller-inget är bara visat
+  lokalt. En delvis import kan inte leda till saknade bilder, men recepttexter kan då
+  bli delvis sparade.
+
+**Kvarstående risk: oanvända bilder**
+
+Oanvända bilder kan bli kvar efter osäkra fel, efter en begäran som avbryts mellan
+uppladdning och sparning, eller när en uppladdning rapporterades som misslyckad men
+ändå sparades. Varningar från admin loggas bara med `console.warn` och sparas inte
+(Workers Logs är inte påslaget), så de kan missas. De kostar lite lagring men syns
+aldrig för användaren.
+
+**Upptäcka dem: `npm run image-audit`**
+
+```bash
+npm run image-audit -- --local     # lokala data
+npm run image-audit -- --remote    # produktion (läser bara)
+```
+
+Verktyget jämför bildlagringen med databasen och rapporterar bilder som inget recept
+använder och recept vars bild saknas. Det **raderar, flyttar eller ändrar aldrig
+något** – det kör bara en SELECT och listar nycklar, och vägrar köra något annat
+wrangler-kommando. Det kan köras hur ofta som helst. Slutkod 0 = inga avvikelser,
+2 = avvikelser, 1 = fel.
+
+En bild kan visas som oanvänd medan en sparning eller import pågår (bilden laddas upp
+före databasskrivningen). Ta därför aldrig bort något utifrån en enda körning: kör
+igen senare, kontrollera att ingen import pågår, och ta sedan bort en bild som
+fortfarande är oanvänd manuellt med
+`npx wrangler kv key delete <nyckel> --binding IMAGES --remote`.
+Saknade bilder åtgärdas genom att välja en ny bild för receptet i admin.
 
 ### Testdata
 

@@ -7,13 +7,13 @@
 // Bilder anges med "image": "bilder/lasagne.jpg" (relativt JSON-filen).
 // Samma recept (samma slug) importerat igen uppdateras i stället för att dupliceras.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildImportSql, sqlValue, type ImportRecipe } from "../lib/import-sql.ts";
-import { checkImage } from "../lib/image.ts";
+import { sqlValue } from "../lib/import-sql.ts";
+import { checkImage, randomImageKey } from "../lib/image.ts";
+import { runImport, type ImportImage } from "../lib/import-run.ts";
 import { formatIssues, recipeSchema, type Recipe } from "../lib/recipe.ts";
 
 const DB = "kokbok-db";
@@ -45,6 +45,7 @@ if (remote && !args.includes("--yes")) {
 const target = remote ? ["--remote"] : ["--local", ...(persistTo ? ["--persist-to", persistTo] : [])];
 
 class WranglerError extends Error {}
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Kör wrangler. Avbryter importen vid fel, om inte throwOnError anges (för städning först). */
 function wrangler(cmd: string[], throwOnError = false): string {
@@ -93,7 +94,7 @@ for (const r of recipes) {
 
 // ---- bilder ----
 const jsonDir = dirname(jsonPath);
-const images: { slug: string; path: string; key: string; type: string }[] = [];
+const images: ImportImage[] = [];
 for (const r of recipes) {
   if (!r.image) continue;
   const path = resolve(jsonDir, r.image);
@@ -109,74 +110,82 @@ for (const r of recipes) {
     errors.push(`"${r.title}" › ${checked.error} (${r.image})`);
     continue;
   }
-  const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
-  images.push({ slug: r.slug, path, type: checked.type, key: `recipes/${r.slug}-${hash}.${checked.ext}` });
+  // Nyckeln skapas först vid uppladdningen: en ny, slumpad nyckel varje gång (se lib/import-run.ts).
+  images.push({ slug: r.slug, path, type: checked.type, ext: checked.ext });
 }
 
 if (errors.length) fail(["Importen avbröts, inget har sparats:", ...errors.map((e) => `  ${e}`)]);
 if (!recipes.length) fail("Inga recept att importera.");
 
-// ---- vilka finns redan? ----
-const slugList = recipes.map((r) => sqlValue(r.slug)).join(", ");
-const existingJson = wrangler(["d1", "execute", DB, ...target, "--json", "--command", `SELECT slug, image_key FROM recipes WHERE slug IN (${slugList})`]);
-const existing = new Map<string, string | null>(
-  (JSON.parse(existingJson)[0]?.results ?? []).map((row: { slug: string; image_key: string | null }) => [row.slug, row.image_key]),
-);
-
-// ---- ladda upp nya bilder ----
-const imageKeyBySlug = new Map<string, string>();
-/** Bilder som laddats upp i denna körning – tas bort igen om databasskrivningen misslyckas. */
-const uploaded: string[] = [];
-const removeUploaded = () => {
-  for (const key of uploaded) {
+// ---- ladda upp bilder och skriv till D1 (se lib/import-run.ts för reglerna) ----
+const kvArgs = ["--binding", IMAGE_BINDING, ...target];
+const result = runImport(recipes, images, {
+  readExisting(slugs) {
+    // Misslyckas läsningen avbryts importen här (fail), innan något laddats upp.
+    const json = wrangler(["d1", "execute", DB, ...target, "--json", "--command", `SELECT slug, image_key, updated_at FROM recipes WHERE slug IN (${slugs.map(sqlValue).join(", ")})`]);
+    return JSON.parse(json)[0]?.results ?? [];
+  },
+  newImageKey: randomImageKey,
+  putImage(key, image) {
+    wrangler(["kv", "key", "put", key, ...kvArgs, "--path", image.path, "--metadata", JSON.stringify({ contentType: image.type })], true);
+    console.log(`  ↑ bild: ${key}`);
+  },
+  deleteImage(key) {
+    wrangler(["kv", "key", "delete", key, ...kvArgs], true);
+  },
+  executeSql(sql) {
+    const tmp = mkdtempSync(join(tmpdir(), "kokbok-import-"));
     try {
-      wrangler(["kv", "key", "delete", key, "--binding", IMAGE_BINDING, ...target], true);
-    } catch {
-      console.error(`  ! kunde inte ta bort uppladdad bild: ${key}`);
+      const sqlFile = join(tmp, "import.sql");
+      writeFileSync(sqlFile, sql);
+      wrangler(["d1", "execute", DB, ...target, "--file", sqlFile], true);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
-  }
-};
-for (const img of images) {
-  imageKeyBySlug.set(img.slug, img.key);
-  if (existing.get(img.slug) === img.key) continue; // samma bild som redan finns
-  try {
-    wrangler(["kv", "key", "put", img.key, "--binding", IMAGE_BINDING, ...target, "--path", img.path, "--metadata", JSON.stringify({ contentType: img.type })], true);
-  } catch (e) {
-    removeUploaded();
-    fail([(e as Error).message, "Importen avbröts; bilder som hann laddas upp har tagits bort."]);
-  }
-  uploaded.push(img.key);
-  console.log(`  ↑ bild: ${img.key}`);
+  },
+});
+
+const where = target.join(" ");
+const keyList = (keys: string[]) => keys.map((k) => `  ${k}`);
+
+if (result.status === "upload-failed") {
+  fail([
+    message(result.error),
+    "Importen avbröts innan databasen anropades; inget har sparats.",
+    ...(result.removed.length ? ["Bilder som hann laddas upp har tagits bort."] : []),
+    ...(result.leftBehind.length ? ["Dessa uppladdade bilder kunde inte tas bort (inget recept använder dem):", ...keyList(result.leftBehind)] : []),
+    `Bilden som misslyckades kan ändå ha sparats (inget recept använder den): ${result.uncertain}`,
+    `  Ta bort oanvända bilder med: npx wrangler kv key delete <nyckel> --binding ${IMAGE_BINDING} ${where}`,
+  ]);
 }
 
-// ---- skriv till D1 ----
-const toImport: ImportRecipe[] = recipes.map((r) => ({ ...r, imageKey: imageKeyBySlug.get(r.slug) }));
-const tmp = mkdtempSync(join(tmpdir(), "kokbok-import-"));
-try {
-  const sqlFile = join(tmp, "import.sql");
-  writeFileSync(sqlFile, buildImportSql(toImport));
-  wrangler(["d1", "execute", DB, ...target, "--file", sqlFile], true);
-} catch (e) {
-  // Databasen skrevs inte (importen körs som en transaktion): ta bort de nya bilderna,
-  // så att de inte blir kvar i bildlagringen utan något recept som pekar på dem.
-  rmSync(tmp, { recursive: true, force: true });
-  removeUploaded();
-  fail([(e as Error).message, "Inget sparades i databasen; nyss uppladdade bilder har tagits bort."]);
-} finally {
-  rmSync(tmp, { recursive: true, force: true });
+if (result.status === "db-failed") {
+  const kept = result.keptImages;
+  const inList = kept.map(sqlValue).join(", ");
+  fail([
+    ...(result.conflict
+      ? ["Databasen avbröt importen: ett eller flera recept ändrades (t.ex. i admin) medan importen pågick.", "Kör importen igen om du vill skriva över ändringarna."]
+      : [message(result.error), "Resultatet av databasskrivningen är okänt – den kan ha genomförts."]),
+    ...(kept.length
+      ? [
+          "Uppladdade bilder har INTE tagits bort, eftersom det inte säkert går att veta att inget recept använder dem:",
+          ...keyList(kept),
+          "När du har kontrollerat att ingen import längre pågår kan du se vilka som används med:",
+          `  npx wrangler d1 execute ${DB} ${where} --command "SELECT slug, image_key FROM recipes WHERE image_key IN (${inList})"`,
+          `  och ta bort de oanvända med: npx wrangler kv key delete <nyckel> --binding ${IMAGE_BINDING} ${where}`,
+        ]
+      : []),
+  ]);
 }
 
-// ---- städa bort ersatta bilder ----
-for (const [slug, newKey] of imageKeyBySlug) {
-  const oldKey = existing.get(slug);
-  if (oldKey && oldKey !== newKey) {
-    wrangler(["kv", "key", "delete", oldKey, "--binding", IMAGE_BINDING, ...target]);
-    console.log(`  ✕ gammal bild borttagen: ${oldKey}`);
-  }
-}
-
-const updated = recipes.filter((r) => existing.has(r.slug));
-const created = recipes.filter((r) => !existing.has(r.slug));
+// ---- klart: sparningen är bekräftad ----
+for (const key of result.removedOld) console.log(`  ✕ gammal bild borttagen: ${key}`);
+const { created, updated, strandedOld: strandedImages } = result;
 console.log(`✓ Klart (${remote ? "produktion" : "lokalt"}): ${created.length} nya, ${updated.length} uppdaterade.`);
 for (const r of created) console.log(`  + ${r.title}`);
 for (const r of updated) console.log(`  ~ ${r.title}`);
+if (strandedImages.length) {
+  console.warn(`! ${strandedImages.length === 1 ? "En ersatt bild" : `${strandedImages.length} ersatta bilder`} kunde inte tas bort ur bildlagringen (recepten är sparade):`);
+  for (const key of strandedImages) console.warn(`  ${key}`);
+  console.warn(`  Ta bort ${strandedImages.length === 1 ? "den" : "dem"} senare med: npx wrangler kv key delete <nyckel> --binding ${IMAGE_BINDING} ${where}`);
+}

@@ -9,7 +9,9 @@ import {
   guardedDeleteStatement,
   parseSeen,
   remainingStatement,
+  setCheckedStatement,
   shoppingAdditionStatements,
+  type SeenItem,
   type NewItem,
   type Statement,
 } from "../lib/shopping.ts";
@@ -42,7 +44,7 @@ const insert = (name: string, quantity: number | null, unit: string | null, chec
       .prepare("INSERT INTO shopping_items (name, name_key, quantity, unit, checked) VALUES (?, ?, ?, ?, ?)")
       .run(name, name.toLowerCase(), quantity, unit, checked).lastInsertRowid,
   );
-const clear = (seen: { id: number; quantity: number | null }[], onlyChecked = false) => {
+const clear = (seen: SeenItem[], onlyChecked = false) => {
   const [, rem] = batch([guardedDeleteStatement(seen, onlyChecked), remainingStatement(seen)]);
   return (rem[0] as { n: number }).n;
 };
@@ -146,7 +148,35 @@ describe("inköpslista: inaktuell skärm raderar aldrig andras data", () => {
     const c = insert("mjöl", 0.30000000000000004, "dl");
     expect(clear([{ id: a, quantity: 2 }, { id: b, quantity: null }, { id: c, quantity: 0.30000000000000004 }])).toBe(0);
   });
+  it("Töm listan tar inte bort en vara som bockats av på en annan enhet (6ed940d5)", () => {
+    const a = insert("ägg", 6, "st");
+    const b = insert("mjölk", 1, "l");
+    db.prepare("UPDATE shopping_items SET checked = 1 WHERE id = ?").run(b); // annan enhet
+    expect(clear([{ id: a, quantity: 6, checked: false }, { id: b, quantity: 1, checked: false }])).toBe(1);
+    expect(rows().map((r) => [r.name, r.checked])).toEqual([["mjölk", 1]]);
+  });
+  it("Ta bort en vara som bockats av på en annan enhet lämnas kvar (6ed940d5)", () => {
+    const a = insert("ägg", 6, "st");
+    db.prepare("UPDATE shopping_items SET checked = 1 WHERE id = ?").run(a);
+    expect(clear([{ id: a, quantity: 6, checked: false }])).toBe(1);
+    expect(clear([{ id: a, quantity: 6, checked: true }])).toBe(0);
+  });
+  it("inaktuell bock ger konflikt i stället för att godtas (6ed940d5)", () => {
+    const a = insert("ägg", 6, "st");
+    const toggle = (seen: SeenItem, checked: boolean) => {
+      const st = setCheckedStatement(seen, checked);
+      return Number(db.prepare(st.sql).run(...(st.params as never[])).changes);
+    };
+    db.prepare("UPDATE shopping_items SET checked = 1 WHERE id = ?").run(a); // annan enhet bockar av
+    expect(toggle({ id: a, quantity: 6, checked: true }, false)).toBe(1); // visad som avbockad: ok
+    // Här visas varan fortfarande som avbockad, men den har nu bockats på igen: konflikt.
+    expect(toggle({ id: a, quantity: 6, checked: true }, false)).toBe(0);
+    expect(toggle({ id: a, quantity: 7, checked: false }, true)).toBe(0); // annan mängd: konflikt
+    expect(toggle({ id: a, quantity: 6, checked: false }, true)).toBe(1);
+  });
   it("validerar det klienten skickar", () => {
+    expect(parseSeen([{ id: 1, quantity: 2, checked: true }])).toEqual([{ id: 1, quantity: 2, checked: true }]);
+    expect(parseSeen([{ id: 1, quantity: 2, checked: "ja" }])).toBeNull();
     expect(parseSeen([{ id: 1, quantity: 2 }])).toEqual([{ id: 1, quantity: 2 }]);
     expect(parseSeen([{ id: 1, quantity: null }])).toEqual([{ id: 1, quantity: null }]);
     expect(parseSeen([{ id: "1", quantity: 2 }])).toBeNull();

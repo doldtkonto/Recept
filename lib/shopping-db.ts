@@ -2,7 +2,7 @@
 // från flera enheter (se lib/shopping.ts).
 import { env } from "cloudflare:workers";
 import { keyedAdditionStatements, keyedOutcome, requestFingerprint, type KeyedOutcome, type KeyRow } from "./idempotency";
-import { guardedDeleteStatement, remainingStatement, type NewItem, type SeenItem, type Statement } from "./shopping";
+import { guardedDeleteStatement, remainingStatement, setCheckedStatement, type NewItem, type SeenItem, type Statement } from "./shopping";
 
 const run = (statements: Statement[]) => env.DB.batch(statements.map((s) => env.DB.prepare(s.sql).bind(...s.params)));
 
@@ -24,9 +24,8 @@ export async function addShoppingItemsOnce<T>(
 
 /** Bockar av/på en vara om den fortfarande ser ut som när den visades. */
 export async function setCheckedIfUnchanged(item: SeenItem, checked: boolean): Promise<"ok" | "changed" | "gone"> {
-  const res = await env.DB.prepare(`UPDATE shopping_items SET checked = ?1 WHERE id = ?2 AND quantity IS ?3`)
-    .bind(checked ? 1 : 0, item.id, item.quantity)
-    .run();
+  const update = setCheckedStatement(item, checked);
+  const res = await env.DB.prepare(update.sql).bind(...update.params).run();
   if (res.meta.changes) return "ok";
   const exists = await env.DB.prepare(`SELECT 1 FROM shopping_items WHERE id = ?`).bind(item.id).first();
   return exists ? "changed" : "gone";

@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { SearchSync, linkClickSearchQuery, searchQueryAt } from "@/lib/form-sync";
 import { SearchIcon } from "./icons";
 
 /** Sökfält som filtrerar medan man skriver (och fungerar som vanligt formulär utan JavaScript). */
@@ -12,9 +13,49 @@ export function SearchField({ initialQuery, category }: { initialQuery: string; 
   const [pending, startTransition] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  /** Vilka sökningar som är rutans egna (se SearchSync i lib/form-sync.ts). */
+  const sync = useRef<SearchSync | null>(null);
+  sync.current ??= new SearchSync();
+
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  // Verklig navigering – Bakåt/Framåt och länkar som stannar på sidan – visas i rutan direkt.
+  // En sökning som väntar på att skickas avbryts, så att den inte tar tillbaka navigeringen.
+  useEffect(() => {
+    function show(query: string | null) {
+      if (query === null) return;
+      sync.current!.navigated(query);
+      clearTimeout(timer.current);
+      setValue(query);
+    }
+    const page = window.location.href;
+    function onPopState() {
+      show(searchQueryAt(window.location.href, page));
+    }
+    function onClick(e: MouseEvent) {
+      const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!(a instanceof HTMLAnchorElement)) return;
+      const modified = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+      show(linkClickSearchQuery({ href: a.href, target: a.target, download: a.hasAttribute("download"), button: e.button, modified }, window.location.href));
+    }
+    window.addEventListener("popstate", onPopState);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, []);
+
+  // Adressens sökning ändrades. Egna sökningar och redan visade navigeringar känns igen och skriver
+  // aldrig över rutan, i vilken ordning svaren än kommer. Bara en okänd ändring tas över.
+  useEffect(() => {
+    if (!sync.current!.urlChanged(initialQuery)) return;
+    clearTimeout(timer.current);
+    setValue(initialQuery);
+  }, [initialQuery]);
+
   function navigate(query: string) {
+    sync.current!.sent(query.trim());
     const params = new URLSearchParams(searchParams.toString());
     if (query.trim()) params.set("q", query.trim());
     else params.delete("q");

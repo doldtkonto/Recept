@@ -1,6 +1,7 @@
 // Lagring av receptbilder i Cloudflare Workers KV (bindningen IMAGES).
-// Bildtypen sparas som metadata. Nycklarna innehåller en hash av innehållet
-// ("recipes/<slug>-<hash>.<ext>"), så en nyckel pekar alltid på samma bild.
+// Bildtypen sparas som metadata. Nycklarna ("recipes/<slug>-<12 hex>.<ext>") är unika för varje
+// uppladdning (slumptal, både i admin och i importen) och skrivs aldrig över, så en nyckel
+// pekar alltid på samma bild.
 import { env } from "cloudflare:workers";
 
 type ImageMetadata = { contentType: string };

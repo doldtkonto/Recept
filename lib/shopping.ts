@@ -115,10 +115,12 @@ export function shoppingAdditionStatements(additions: NewItem[], guard?: Additio
 }
 
 // ---- Skydd mot att ändra eller radera något som ändrats på en annan enhet ----
-// Klienten skickar med raden så som den visades (id + mängd). En ändring görs bara om raden
-// fortfarande har samma mängd; har en annan enhet lagt till mer av varan under tiden rörs den inte.
+// Klienten skickar med raden så som den visades (id + mängd + avbockad). En ändring görs bara om
+// raden fortfarande har samma mängd och samma bock; har en annan enhet lagt till mer av varan
+// eller bockat av/på den under tiden rörs den inte.
 
-export type SeenItem = { id: number; quantity: number | null };
+/** checked: om varan var avbockad när den visades (saknas = kontrolleras inte, äldre klienter). */
+export type SeenItem = { id: number; quantity: number | null; checked?: boolean };
 
 /** Validerar det klienten skickar (serverfunktioner tar emot godtycklig indata). */
 export function parseSeen(input: unknown, max = 2000): SeenItem[] | null {
@@ -126,10 +128,11 @@ export function parseSeen(input: unknown, max = 2000): SeenItem[] | null {
   const out: SeenItem[] = [];
   for (const x of input) {
     if (!x || typeof x !== "object") return null;
-    const { id, quantity } = x as Record<string, unknown>;
+    const { id, quantity, checked } = x as Record<string, unknown>;
     if (!Number.isSafeInteger(id)) return null;
     if (quantity !== null && (typeof quantity !== "number" || !Number.isFinite(quantity))) return null;
-    out.push({ id: id as number, quantity: quantity as number | null });
+    if (checked !== undefined && typeof checked !== "boolean") return null;
+    out.push({ id: id as number, quantity: quantity as number | null, ...(checked === undefined ? {} : { checked }) });
   }
   return out;
 }
@@ -140,8 +143,19 @@ export function guardedDeleteStatement(items: SeenItem[], onlyChecked: boolean):
     sql: `DELETE FROM shopping_items WHERE EXISTS (
             SELECT 1 FROM json_each(?1) j
             WHERE json_extract(j.value, '$.id') = shopping_items.id
-              AND json_extract(j.value, '$.q') IS shopping_items.quantity)${onlyChecked ? " AND checked = 1" : ""}`,
-    params: [JSON.stringify(items.map((i) => ({ id: i.id, q: i.quantity })))],
+              AND json_extract(j.value, '$.q') IS shopping_items.quantity
+              AND (json_extract(j.value, '$.c') IS NULL OR json_extract(j.value, '$.c') = shopping_items.checked))${onlyChecked ? " AND checked = 1" : ""}`,
+    params: [JSON.stringify(items.map((i) => ({ id: i.id, q: i.quantity, c: seenChecked(i) })))],
+  };
+}
+
+const seenChecked = (item: SeenItem) => (item.checked === undefined ? null : item.checked ? 1 : 0);
+
+/** SQL för att bocka av/på en vara om den fortfarande har samma mängd och samma bock som när den visades. */
+export function setCheckedStatement(item: SeenItem, checked: boolean): Statement {
+  return {
+    sql: `UPDATE shopping_items SET checked = ?1 WHERE id = ?2 AND quantity IS ?3 AND (?4 IS NULL OR checked = ?4)`,
+    params: [checked ? 1 : 0, item.id, item.quantity, seenChecked(item)],
   };
 }
 

@@ -64,11 +64,18 @@ describe("npm run import", () => {
   });
 
   it("samma import igen uppdaterar i stället för att duplicera", () => {
+    const oldKey = query("SELECT image_key FROM recipes")[0].image_key;
     const res = runImport(writeRecipes([{ ...base, image: "bild1.png" }]));
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout).toContain("0 nya, 1 uppdaterade");
     expect(query("SELECT COUNT(*) AS n FROM recipes")[0].n).toBe(1);
     expect(query("SELECT COUNT(*) AS n FROM ingredients")[0].n).toBe(1);
+    // N1: bilden laddas alltid upp under en ny, slumpad nyckel; den gamla tas bort efter lyckad sparning.
+    const newKey = query("SELECT image_key FROM recipes")[0].image_key;
+    expect(newKey).toMatch(/^recipes\/testgryta-[0-9a-f]{12}\.png$/);
+    expect(newKey).not.toBe(oldKey);
+    expect(imageExists(newKey)).toBe(true);
+    expect(imageExists(oldKey)).toBe(false);
   });
 
   it("ny bild ersätter och tar bort den gamla ur bildlagringen", () => {
@@ -107,5 +114,51 @@ describe("npm run import", () => {
     const res = spawnSync("node", ["scripts/import.ts", "x.json", "--remote"], { encoding: "utf8", env });
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("kräver --yes");
+  });
+});
+
+// ---- Bildgranskningen (bara läsning) mot en egen tillfällig lokal databas ----
+// Ligger i denna fil så att den inte körs parallellt med importtesterna ovan.
+describe("npm run image-audit (lokal databas, aldrig produktion)", () => {
+  let auditDir: string;
+  let auditState: string;
+  const aw = (args: string[]) => execFileSync(wrangler, [...args, "--local", "--persist-to", auditState], { encoding: "utf8", env });
+  const snapshot = () => ({
+    rows: JSON.parse(aw(["d1", "execute", "kokbok-db", "--json", "--command", "SELECT id, slug, image_key, updated_at FROM recipes ORDER BY id"]))[0].results,
+    keys: JSON.parse(aw(["kv", "key", "list", "--binding", "IMAGES"])),
+  });
+  const audit = () => spawnSync("node", ["scripts/image-audit.ts", "--local", "--persist-to", auditState], { encoding: "utf8", env });
+
+  beforeAll(() => {
+    auditDir = mkdtempSync(join(tmpdir(), "kokbok-audit-"));
+    auditState = join(auditDir, "state");
+    execFileSync(wrangler, ["d1", "migrations", "apply", "kokbok-db", "--local", "--persist-to", auditState], { env, stdio: "ignore" });
+    const img = join(auditDir, "bild.png");
+    writeFileSync(img, readFileSync("tests/fixtures/testbild.png"));
+    for (const key of ["recipes/gryta-aaaaaaaaaaaa.png", "recipes/gryta-cccccccccccc.png"]) aw(["kv", "key", "put", key, "--binding", "IMAGES", "--path", img]);
+    aw(["d1", "execute", "kokbok-db", "--command",
+      "INSERT INTO recipes (slug, title, image_key) VALUES ('gryta', 'Gryta', 'recipes/gryta-aaaaaaaaaaaa.png'), ('soppa', 'Soppa', 'recipes/soppa-bbbbbbbbbbbb.png'), ('sallad', 'Sallad', NULL)"]);
+  }, 120_000);
+  afterAll(() => rmSync(auditDir, { recursive: true, force: true }));
+
+  it("rapporterar avvikelser, ändrar ingenting och kan köras upprepade gånger", () => {
+    const before = snapshot();
+    const first = audit();
+    const second = audit();
+    expect(first.status, first.stderr).toBe(2);
+    expect(first.stdout).toContain("2 bilder i bildlagringen, 2 recept med bild");
+    expect(first.stdout).toContain("1 oanvända bilder");
+    expect(first.stdout).toContain("recipes/gryta-cccccccccccc.png");
+    expect(first.stdout).toContain("soppa: recipes/soppa-bbbbbbbbbbbb.png");
+    expect(first.stdout).toContain("Inget har ändrats");
+    expect(second.status).toBe(2);
+    expect(second.stdout).toBe(first.stdout);
+    expect(snapshot()).toEqual(before); // databas och bildlagring orörda
+  }, 120_000);
+
+  it("kräver --local eller --remote", () => {
+    const res = spawnSync("node", ["scripts/image-audit.ts"], { encoding: "utf8", env });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("Användning");
   });
 });

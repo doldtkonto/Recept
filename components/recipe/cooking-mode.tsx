@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { enterCookingEntry, isCookingEntry, leaveCookingEntry } from "@/lib/cooking-history";
 import { EMPTY_PROGRESS, parseProgress, progressKey, recipeSignature, serializeProgress, type CookingProgress } from "@/lib/cooking-progress";
 import { formatQuantity, scaleQuantity } from "@/lib/quantity";
 import { createWakeLock, wakeLockMessage, type WakeLockStatus } from "@/lib/wake-lock";
@@ -34,10 +35,7 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   const [servings, setServings] = useState(baseServings);
   const [progress, setProgress] = useState<CookingProgress>(EMPTY_PROGRESS);
   const [wakeStatus, setWakeStatus] = useState<WakeLockStatus>("av");
-  const signature = recipeSignature(
-    ingredients.map((i) => i.id),
-    steps,
-  );
+  const signature = recipeSignature(ingredients, steps);
   const trigger = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -52,6 +50,15 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   useEffect(() => {
     setProgress(readProgress(slug, signature));
   }, [slug, signature]);
+
+  // Läget följer historiken: öppet exakt när det aktuella historiksteget är lagningslägets.
+  // Bakåt stänger, Framåt öppnar igen. Lyssnaren finns kvar även när läget är stängt.
+  useEffect(() => {
+    const sync = () => setOpen(isCookingEntry(window.history.state));
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
 
   const updateProgress = (update: (p: CookingProgress) => CookingProgress) =>
     setProgress((p) => {
@@ -80,18 +87,15 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
     for (const el of background) el.inert = true;
     headingRef.current?.focus();
 
-    // Ett eget historiksteg gör att mobilens bakåtknapp stänger läget i stället för att lämna sidan.
-    // Routerns tillstånd följer med, så att den känner igen steget som samma sida.
-    window.history.pushState({ ...window.history.state, lagningslage: true }, "");
-    const onPop = () => setOpen(false);
+    // Ett eget historiksteg gör att mobilens bakåtknapp stänger läget i stället för att lämna sidan
+    // (efter Framåt står vi redan på det och inget nytt läggs till).
+    enterCookingEntry(window.history);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
-    window.addEventListener("popstate", onPop);
     window.addEventListener("keydown", onKey);
     const triggerButton = trigger.current;
     return () => {
-      window.removeEventListener("popstate", onPop);
       window.removeEventListener("keydown", onKey);
       root.style.overflow = previousOverflow;
       for (const el of background) el.inert = false;
@@ -102,10 +106,8 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   function close() {
     if (closing.current) return;
     // Gå tillbaka förbi det egna historiksteget; popstate stänger sedan läget.
-    if (window.history.state?.lagningslage) {
-      closing.current = true;
-      window.history.back();
-    } else setOpen(false);
+    if (leaveCookingEntry(window.history)) closing.current = true;
+    else setOpen(false);
   }
 
   const toggle = (list: "ingredients" | "steps", value: number) =>

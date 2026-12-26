@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { parseQuantity, quantityToInput } from "../lib/parse-quantity.ts";
 import { formatQuantity, scaleQuantity } from "../lib/quantity.ts";
 import { recipeSchema } from "../lib/recipe.ts";
-import { buildRecipeWrites, uniqueSlug, type Statement } from "../lib/recipe-write.ts";
+import { CREATE_CATEGORY_SQL, buildRecipeWrites, uniqueSlug, type Statement } from "../lib/recipe-write.ts";
 
 describe("parseQuantity", () => {
   const ok = (s: string) => (parseQuantity(s) as { value: number | null }).value;
@@ -108,6 +108,32 @@ describe("buildRecipeWrites", () => {
     ]);
     expect(count("steps")).toBe(2);
     expect(count("recipe_categories")).toBe(2);
+  });
+
+  it("två sparningar inom samma millisekund får olika versioner (f0d76bd4)", () => {
+    run(buildRecipeWrites(recipe, { mode: "create", slug: "kanelbullar" }, null));
+    const id = (db.prepare("SELECT id FROM recipes").get() as { id: number }).id;
+    // En version i framtiden motsvarar att föregående sparning skedde "nu" (samma ms) eller att klockan gått bakåt.
+    const future = "2999-01-01 00:00:00.999";
+    db.prepare("UPDATE recipes SET updated_at = ? WHERE id = ?").run(future, id);
+    run(buildRecipeWrites(recipe, { mode: "update", id, expectedVersion: future }, null));
+    const v2 = (db.prepare("SELECT updated_at FROM recipes").get() as { updated_at: string }).updated_at;
+    expect(v2).toBe("2999-01-01 00:00:01.000");
+    // Den gamla versionen stämmer inte längre: en inaktuell sparning avvisas.
+    expect(() => run(buildRecipeWrites(recipe, { mode: "update", id, expectedVersion: future }, null))).toThrow();
+    // Med en vanlig, äldre version blir den nya versionen "nu".
+    db.prepare("UPDATE recipes SET updated_at = '2000-01-01 00:00:00.000' WHERE id = ?").run(id);
+    run(buildRecipeWrites(recipe, { mode: "update", id, expectedVersion: "2000-01-01 00:00:00.000" }, null));
+    const v3 = (db.prepare("SELECT updated_at FROM recipes").get() as { updated_at: string }).updated_at;
+    expect(v3 > "2026-01-01").toBe(true);
+    expect(v3 < "2999-01-01").toBe(true);
+  });
+
+  it("samtidiga tillägg av samma kategori krockar inte (425d4c5c)", () => {
+    const add = (name: string, slug: string) => Number(db.prepare(CREATE_CATEGORY_SQL).run(name, slug).changes);
+    expect(add("Fika", "fika")).toBe(1);
+    expect(add("Fika", "fika")).toBe(0); // det andra tillägget: inget fel, bara "finns redan"
+    expect(count("categories")).toBe(1);
   });
 
   it("uppdaterar och ersätter ingredienser, steg och kategorier", () => {

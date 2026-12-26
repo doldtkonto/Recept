@@ -3,9 +3,9 @@
 import { env } from "cloudflare:workers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { deleteImage } from "@/lib/image-store";
 import { scaleQuantity } from "@/lib/quantity";
 import { parseRequestKey } from "@/lib/idempotency";
+import { DELETE_CONFLICT_MESSAGE, deleteImageIfUnused } from "@/lib/recipe-delete";
 import { requireSession } from "@/lib/require-session";
 import { addShoppingItemsOnce } from "@/lib/shopping-db";
 
@@ -13,9 +13,6 @@ function refresh(slug: string) {
   revalidatePath(`/recept/${slug}`);
   revalidatePath("/");
 }
-
-const DELETE_CONFLICT_MESSAGE =
-  "Receptet har ändrats på en annan enhet sedan sidan öppnades, så det togs inte bort. Ladda om sidan och kontrollera innan du tar bort det.";
 
 /**
  * Tar bort receptet. version: receptets updated_at när sidan visades – har receptet ändrats
@@ -37,13 +34,9 @@ export async function deleteRecipe(slug: string, version: string): Promise<{ err
       return { error: DELETE_CONFLICT_MESSAGE };
     }
   } else if (row.image_key) {
-    // Receptet är redan borttaget: ett fel vid bildstädningen får inte visas som "inget ändrades".
-    try {
-      const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(row.image_key).first();
-      if (!used) await deleteImage(row.image_key);
-    } catch (e) {
-      console.error("Bilden kunde inte tas bort ur bildlagringen", row.image_key, e);
-    }
+    // Receptet är redan borttaget: ett fel vid bildstädningen får inte visas som "inget ändrades"
+    // (deleteImageIfUnused fångar sina egna fel).
+    await deleteImageIfUnused(row.image_key);
   }
   refresh(slug);
   redirect("/");

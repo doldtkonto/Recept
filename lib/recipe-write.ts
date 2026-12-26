@@ -13,6 +13,14 @@ export type WriteTarget = { mode: "create"; slug: string } | { mode: "update"; i
 // Tidsstämpel med millisekunder, så att två sparningar i samma sekund får olika versioner.
 const NOW_MS = `strftime('%Y-%m-%d %H:%M:%f', 'now')`;
 
+/**
+ * Ny version vid uppdatering: nu, men alltid minst 1 ms senare än den förra. Två sparningar
+ * inom samma millisekund (eller en klocka som går bakåt) får därmed ändå olika versioner, så
+ * att en inaktuell version aldrig råkar stämma. column: kolumnen med den förra versionen.
+ */
+export const nextVersionSql = (column: string) =>
+  `CASE WHEN ${NOW_MS} > ${column} THEN ${NOW_MS} ELSE strftime('%Y-%m-%d %H:%M:%f', ${column}, '+0.001 seconds') END`;
+
 export function buildRecipeWrites(recipe: Recipe, target: WriteTarget, imageKey: string | null): Statement[] {
   const out: Statement[] = [];
 
@@ -40,7 +48,7 @@ export function buildRecipeWrites(recipe: Recipe, target: WriteTarget, imageKey:
       });
     }
     out.push({
-      sql: `UPDATE recipes SET title = ?, description = ?, servings = ?, minutes = ?, difficulty = ?, image_key = ?, updated_at = ${NOW_MS} WHERE id = ?`,
+      sql: `UPDATE recipes SET title = ?, description = ?, servings = ?, minutes = ?, difficulty = ?, image_key = ?, updated_at = ${nextVersionSql("updated_at")} WHERE id = ?`,
       params: [recipe.title, recipe.description, recipe.servings, recipe.minutes, recipe.difficulty, imageKey, target.id],
     });
     idSql = `?`;
@@ -78,6 +86,9 @@ export function buildRecipeWrites(recipe: Recipe, target: WriteTarget, imageKey:
   }
   return out;
 }
+
+/** Ny kategori (name, slug); ingen ändring (changes = 0) om sluggen redan finns. */
+export const CREATE_CATEGORY_SQL = `INSERT INTO categories (name, slug) VALUES (?, ?) ON CONFLICT(slug) DO NOTHING`;
 
 /** Första lediga slug: "lasagne", "lasagne-2", "lasagne-3" … */
 export function uniqueSlug(base: string, taken: Set<string>): string {

@@ -1,5 +1,6 @@
 "use client";
 
+import { LEAVE_MESSAGE, shouldConfirmLeave } from "@/lib/form-sync";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { saveRecipe } from "@/app/(site)/admin/actions";
@@ -117,7 +118,29 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    // Länkar inom kokboken (t.ex. menyn) byter sida utan att beforeunload körs: fråga först.
+    // Lyssnaren ligger i fångstfasen på document, före routerns egen klickhantering.
+    const onLinkClick = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement)) return;
+      const click = {
+        href: link.href,
+        target: link.target,
+        download: link.hasAttribute("download"),
+        button: e.button,
+        modified: e.metaKey || e.ctrlKey || e.shiftKey || e.altKey,
+      };
+      if (shouldConfirmLeave(click, window.location.href) && !window.confirm(LEAVE_MESSAGE)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener("click", onLinkClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", onLinkClick, true);
+    };
   }, [dirty]);
 
   // Flytta fokus till nyss tillagd rad.

@@ -8,11 +8,18 @@ export const EMPTY_PROGRESS: CookingProgress = { ingredients: [], steps: [] };
 
 export const progressKey = (slug: string) => `lagningslage:${slug}`;
 
-/** Ändras när ingredienserna eller stegen ändras. */
-export function recipeSignature(ingredientIds: number[], steps: string[]): string {
+export type SignedIngredient = { id: number; quantity: number | null; unit: string | null; name: string };
+
+/**
+ * Ändras när ingredienserna eller stegen ändras – även när en ändrad ingrediens behåller sitt
+ * id (raderna läggs in på nytt vid sparning och kan få samma id), eftersom namn, mängd och
+ * enhet ingår.
+ */
+export function recipeSignature(ingredients: SignedIngredient[], steps: string[]): string {
+  const content = JSON.stringify([ingredients.map((i) => [i.id, i.quantity, i.unit, i.name]), steps]);
   let hash = 0;
-  for (const ch of steps.join("\u0000")) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0;
-  return `${ingredientIds.join(",")}|${steps.length}|${hash}`;
+  for (const ch of content) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0;
+  return `${ingredients.map((i) => i.id).join(",")}|${steps.length}|${content.length}|${hash}`;
 }
 
 export function serializeProgress(progress: CookingProgress, signature: string): string {

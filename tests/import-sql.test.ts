@@ -66,6 +66,32 @@ describe("buildImportSql", () => {
     expect(updated_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/);
   });
 
+  it("importen avbryts helt om receptet ändrats i admin sedan det lästes (333836c0)", () => {
+    db.exec(buildImportSql([lasagne]));
+    const read = (db.prepare("SELECT updated_at FROM recipes").get() as { updated_at: string }).updated_at;
+    // Admin sparar receptet efter att importen läst versionen.
+    db.prepare("UPDATE recipes SET title = 'Från admin', updated_at = '2999-01-01 00:00:00.000'").run();
+    const importAll = (sql: string) => {
+      db.exec("BEGIN"); // wrangler kör hela filen som en transaktion
+      try {
+        db.exec(sql);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    };
+    const other = recipeSchema.parse({ ...lasagne, title: "Annat", slug: "annat" });
+    expect(() => importAll(buildImportSql([{ ...other, expectedVersion: null }, { ...lasagne, servings: 9, expectedVersion: read }]))).toThrow(/malformed JSON/);
+    expect(db.prepare("SELECT title FROM recipes").all()).toEqual([{ title: "Från admin" }]); // inget skrevs över
+    expect(count("recipes")).toBe(1); // inte heller det nya receptet
+    // Ett recept som skapats i admin efter läsningen (förväntat: fanns inte) skrivs inte heller över.
+    expect(() => importAll(buildImportSql([{ ...lasagne, expectedVersion: null }]))).toThrow(/malformed JSON/);
+    // Med aktuell version går importen igenom.
+    importAll(buildImportSql([{ ...lasagne, servings: 9, expectedVersion: "2999-01-01 00:00:00.000" }]));
+    expect(db.prepare("SELECT title, servings, updated_at FROM recipes").get()).toEqual({ title: "Lasagne", servings: 9, updated_at: "2999-01-01 00:00:00.001" });
+  });
+
   it("behåller bild vid ny import utan bild", () => {
     db.exec(buildImportSql([{ ...lasagne, imageKey: "recipes/lasagne-abc.png" }]));
     db.exec(buildImportSql([lasagne]));

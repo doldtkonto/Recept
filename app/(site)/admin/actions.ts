@@ -4,10 +4,12 @@ import { env } from "cloudflare:workers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { checkImage, imageKeyFor } from "@/lib/image";
-import { deleteImage, putImage } from "@/lib/image-store";
+import { putImage } from "@/lib/image-store";
 import { recipeSchema, slugify } from "@/lib/recipe";
-import { buildRecipeWrites, uniqueSlug } from "@/lib/recipe-write";
+import { DELETE_CONFLICT_MESSAGE, deleteImageIfUnused } from "@/lib/recipe-delete";
+import { CREATE_CATEGORY_SQL, buildRecipeWrites, uniqueSlug } from "@/lib/recipe-write";
 import { requireSession } from "@/lib/require-session";
+import { cleanupAfterFailedSave, type RowAfterFailure } from "@/lib/save-image-cleanup";
 
 // Alla funktioner här kan anropas direkt av vem som helst som känner till deras id.
 // Därför: inloggningskontroll först, och all indata valideras på servern (typen i
@@ -19,25 +21,6 @@ const CONFLICT_MESSAGE =
   "Receptet har ändrats på en annan enhet sedan du öppnade formuläret, så inget sparades. Dina ändringar finns kvar här – kopiera det du vill behålla och ladda sedan om sidan.";
 
 const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
-
-/**
- * Tar bort en bild ur bildlagringen, men bara om inget recept pekar på den. Bildnyckeln beror på
- * slug och innehåll, så två samtidiga sparningar med samma bild delar nyckel – den som misslyckas
- * får inte radera bilden som den lyckade sparningen just började använda.
- */
-async function deleteImageIfUnused(key: string) {
-  // Körs efter att databasändringen redan är genomförd. Ett fel här får inte få det att se ut som
-  // att ingenting sparades/togs bort – i värsta fall blir en oanvänd bild kvar i bildlagringen.
-  try {
-    const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(key).first();
-    if (!used) await deleteImage(key);
-  } catch (e) {
-    console.error("Bilden kunde inte tas bort ur bildlagringen", key, e);
-  }
-}
-
-const DELETE_CONFLICT_MESSAGE =
-  "Receptet har ändrats på en annan enhet sedan sidan öppnades, så det togs inte bort. Ladda om sidan och kontrollera innan du tar bort det.";
 
 function revalidateAll(slug?: string) {
   revalidatePath("/");
@@ -125,13 +108,25 @@ export async function saveRecipe(formData: FormData): Promise<SaveResult> {
   try {
     await env.DB.batch(writes.map((w) => env.DB.prepare(w.sql).bind(...w.params)));
   } catch (e) {
-    // Inget sparades – ta bort den nyss uppladdade bilden så att den inte blir kvar.
-    if (newImageKey && newImageKey !== existing?.image_key) await deleteImageIfUnused(newImageKey);
-    // Versionskontrollen avbröt sparningen: receptet ändrades (eller togs bort) på en annan enhet.
+    // Receptets rad nu (undefined = kunde inte läsas).
+    let row: RowAfterFailure = null;
     if (existing) {
-      const now = await env.DB.prepare(`SELECT updated_at FROM recipes WHERE id = ?`).bind(id).first<{ updated_at: string }>();
-      if (now?.updated_at !== version) return { message: CONFLICT_MESSAGE, fieldErrors: {} };
+      try {
+        row = (await env.DB.prepare(`SELECT updated_at, image_key FROM recipes WHERE id = ?`).bind(id).first<{ updated_at: string; image_key: string | null }>()) ?? null;
+      } catch {
+        row = undefined;
+      }
     }
+    // Den nyss uppladdade bilden tas bara bort när felet bevisligen är versionskontrollen (då har
+    // ingen skrivning körts). Vid osäkert resultat behålls den – en oanvänd bild är ofarlig, en
+    // raderad bild som receptet pekar på är det inte. Se lib/save-image-cleanup.ts.
+    if (newImageKey && newImageKey !== existing?.image_key) {
+      const decision = cleanupAfterFailedSave({ error: e, versionChecked: Boolean(existing), expectedVersion: version, newImageKey, row });
+      if (decision.action === "delete") await deleteImageIfUnused(newImageKey);
+      else console.warn(`saveRecipe: behåller uppladdad bild ${newImageKey} (${decision.reason})`);
+    }
+    // Versionskontrollen avbröt sparningen: receptet ändrades (eller togs bort) på en annan enhet.
+    if (existing && row !== undefined && row?.updated_at !== version) return { message: CONFLICT_MESSAGE, fieldErrors: {} };
     console.error("saveRecipe misslyckades", e);
     return { message: "Receptet kunde inte sparas. Försök igen.", fieldErrors: {} };
   }
@@ -186,9 +181,10 @@ export async function createCategory(input: string): Promise<CategoryResult> {
   if (typeof input !== "string") return INVALID;
   const c = categoryName(input);
   if ("error" in c) return c;
-  const exists = await env.DB.prepare(`SELECT 1 FROM categories WHERE slug = ?`).bind(c.slug).first();
-  if (exists) return { error: "Kategorin finns redan." };
-  await env.DB.prepare(`INSERT INTO categories (name, slug) VALUES (?, ?)`).bind(c.name, c.slug).run();
+  // Kontroll och tillägg i EN sats: två samtidiga tillägg (t.ex. dubbeltryck på Enter) kan inte
+  // krocka på den unika sluggen – den ena läggs till, den andra får "finns redan".
+  const res = await env.DB.prepare(CREATE_CATEGORY_SQL).bind(c.name, c.slug).run();
+  if (!res.meta.changes) return { error: "Kategorin finns redan." };
   revalidateAll();
   return {};
 }

@@ -3,11 +3,21 @@
 // i stället för att det dupliceras.
 import type { Recipe } from "./recipe.ts";
 import { slugify } from "./recipe.ts";
+import { nextVersionSql } from "./recipe-write.ts";
 
 export type ImportRecipe = Recipe & {
   /** Ny bildnyckel i bildlagringen. undefined = behåll befintlig bild. */
   imageKey?: string;
+  /**
+   * Receptets version (updated_at) när importen läste databasen; null = receptet fanns inte.
+   * Har receptet ändrats (eller skapats) sedan dess, t.ex. i admin, avbryts HELA importen i
+   * stället för att skriva över ändringen. undefined = ingen kontroll.
+   */
+  expectedVersion?: string | null;
 };
+
+/** Markör i felet när versionskontrollen slår till (json() på ogiltig text ger "malformed JSON"). */
+export const IMPORT_CONFLICT = "versionskonflikt";
 
 export function sqlValue(v: string | number | boolean | null | undefined): string {
   if (v === null || v === undefined) return "NULL";
@@ -25,6 +35,13 @@ export function buildImportSql(recipes: ImportRecipe[]): string {
   for (const r of recipes) {
     const slug = sqlValue(r.slug);
     const recipeId = `(SELECT id FROM recipes WHERE slug = ${slug})`;
+
+    if (r.expectedVersion !== undefined) {
+      // Stämmer inte versionen kastar json() ett fel och hela filen rullas tillbaka – inget skrivs.
+      out.push(
+        `SELECT CASE WHEN (SELECT updated_at FROM recipes WHERE slug = ${slug}) IS ${sqlValue(r.expectedVersion)} THEN 1 ELSE json('${IMPORT_CONFLICT}') END;`,
+      );
+    }
 
     for (const name of r.categories) {
       out.push(
@@ -44,7 +61,7 @@ export function buildImportSql(recipes: ImportRecipe[]): string {
           sqlValue(r.imageKey ?? null),
         ].join(", ") +
         `) ON CONFLICT(slug) DO UPDATE SET title = excluded.title, description = excluded.description, servings = excluded.servings, minutes = excluded.minutes, difficulty = excluded.difficulty, ` +
-        `image_key = COALESCE(excluded.image_key, recipes.image_key), updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now');`,
+        `image_key = COALESCE(excluded.image_key, recipes.image_key), updated_at = ${nextVersionSql("recipes.updated_at")};`,
     );
 
     out.push(`DELETE FROM ingredients WHERE recipe_id = ${recipeId};`);

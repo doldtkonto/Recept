@@ -29,10 +29,27 @@ export function checkImage(bytes: Uint8Array): CheckedImage | { error: string } 
   return { bytes, ...kind };
 }
 
+/**
+ * Ny, unik nyckel för varje uppladdning (slumptal, inte bildens innehåll). Två sparningar med
+ * samma bild får därmed aldrig samma nyckel, så att städningen efter en misslyckad eller
+ * ersatt sparning aldrig kan radera en bild som ett annat (samtidigt sparat) recept använder.
+ */
 export async function imageKeyFor(slug: string, image: CheckedImage): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", image.bytes as Uint8Array<ArrayBuffer>));
-  const hash = [...digest.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const random = crypto.getRandomValues(new Uint8Array(6));
+  const hash = [...random].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `recipes/${slug}-${hash}.${image.ext}`;
+}
+
+/**
+ * Ny, slumpad nyckel för en bild som importen laddar upp (samma format och slumpkälla som
+ * imageKeyFor). 48 bitar räcker: nyckeln innehåller receptets slug, så en krock kan bara ske
+ * mellan uppladdningar till samma recept – även 10 000 sådana ger ungefär 2·10⁻⁷ i sannolikhet.
+ * Nyckeln behöver inte vara hemlig (/bilder/ kräver inloggning). Längre nycklar skulle kräva att
+ * isImageKey ändras och bryta kompatibiliteten med befintliga nycklar.
+ */
+export function randomImageKey(slug: string, ext: string): string {
+  const random = crypto.getRandomValues(new Uint8Array(6));
+  return `recipes/${slug}-${[...random].map((b) => b.toString(16).padStart(2, "0")).join("")}.${ext}`;
 }
 
 /**

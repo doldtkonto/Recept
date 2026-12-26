@@ -23,11 +23,14 @@ describe("bildkontroll", () => {
     big.set(jpeg);
     expect(checkImage(big)).toEqual({ error: "Bilden är för stor (max 8 MB)." });
   });
-  it("bildnyckeln innehåller slug och innehållshash", async () => {
+  it("bildnyckeln innehåller slug och är unik för varje uppladdning (37490477, 0716bf23)", async () => {
     const checked = checkImage(png);
     if ("error" in checked) throw new Error(checked.error);
     const key = await imageKeyFor("lasagne", checked);
     expect(key).toMatch(/^recipes\/lasagne-[0-9a-f]{12}\.png$/);
-    expect(await imageKeyFor("lasagne", checked)).toBe(key);
+    // Samma bild sparad två gånger (t.ex. från två enheter) får olika nycklar, så att städningen
+    // efter den ena sparningen aldrig kan radera den bild som den andra sparningen använder.
+    const keys = new Set(await Promise.all(Array.from({ length: 50 }, () => imageKeyFor("lasagne", checked))));
+    expect(keys.size).toBe(50);
   });
 });

@@ -84,6 +84,10 @@ for (const id of actions) {
 }
 
 // ---- 2. Inloggning, sessioner och flera enheter ----
+// Avsnitt 1 skickar många anrop till /api/auth/login. Spärren för inloggningsförsök räknar varje
+// POST dit innan kroppen läses (även skräp), så vänta ut perioden (60 s, se wrangler.jsonc).
+console.log("  (väntar 61 s på att spärren för inloggningsförsök släpper efter avsnitt 1)");
+await new Promise((r) => setTimeout(r, 61_000));
 const wrongOrigin = await login("https://evil.example");
 check("inloggning från annan sajt nekas (CSRF)", wrongOrigin.status === 403 && !wrongOrigin.cookie);
 
