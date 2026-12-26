@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, ClockIcon, LevelIcon, ServingsIcon } from "@/components/icons";
 import { RecipeImagePlaceholder } from "@/components/recipe-card";
+import { CookingMode } from "@/components/recipe/cooking-mode";
 import { IngredientsPanel } from "@/components/recipe/ingredients-panel";
 import { RecipeActions } from "@/components/recipe/recipe-actions";
 import { getRecipe, imageUrl } from "@/lib/db";
@@ -62,6 +63,11 @@ export default async function RecipePage({ params }: { params: Params }) {
           </div>
         ))}
       </dl>
+
+      {/* Lagningsläge: ren helskärmsvy vid spisen */}
+      <div className="mt-6 md:mt-8">
+        <CookingMode slug={recipe.slug} title={recipe.title} baseServings={recipe.servings} ingredients={recipe.ingredients} steps={recipe.steps} />
+      </div>
 
       {/* 4–6. Ingredienser (med portioner, kryssrutor, inköpslista) och tillagning */}
       <div className="mt-10 grid gap-8 md:mt-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-10">
