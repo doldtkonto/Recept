@@ -26,8 +26,14 @@ const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as numbe
  * får inte radera bilden som den lyckade sparningen just började använda.
  */
 async function deleteImageIfUnused(key: string) {
-  const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(key).first();
-  if (!used) await deleteImage(key);
+  // Körs efter att databasändringen redan är genomförd. Ett fel här får inte få det att se ut som
+  // att ingenting sparades/togs bort – i värsta fall blir en oanvänd bild kvar i bildlagringen.
+  try {
+    const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(key).first();
+    if (!used) await deleteImage(key);
+  } catch (e) {
+    console.error("Bilden kunde inte tas bort ur bildlagringen", key, e);
+  }
 }
 
 const DELETE_CONFLICT_MESSAGE =

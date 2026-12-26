@@ -27,7 +27,8 @@ export const ingredientSchema = z.object({
 export const recipeSchema = z
   .object({
     title: trimmedText("Titel", 120),
-    slug: z.string().trim().optional(),
+    // Samma gräns som titeln; bildnycklar ("recipes/<slug>-<hash>.jpg") godtas bara upp till 200 tecken.
+    slug: z.string().trim().max(120, "Slug är för lång (max 120 tecken)").optional(),
     description: z.string().trim().max(2000, "Beskrivningen är för lång").default(""),
     servings: z.number({ error: "Portioner måste vara ett heltal" }).int("Portioner måste vara ett heltal").min(1).max(100).default(4),
     difficulty: z.enum(DIFFICULTIES, { error: "Svårighetsgrad måste vara Enkel, Medel eller Avancerad" }).nullable().default(null),

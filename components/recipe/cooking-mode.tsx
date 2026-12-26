@@ -43,6 +43,8 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   const headingId = useId();
 
   const dialogRef = useRef<HTMLDivElement>(null);
+  /** Satt medan history.back() pågår, så att ett andra tryck på Avsluta/Escape inte backar en gång till. */
+  const closing = useRef(false);
 
   // Sparade bockar läses först i webbläsaren (sessionStorage finns inte på servern).
   // Effekten bara LÄSER – den kan köras flera gånger (t.ex. Reacts dubbelkörning i utvecklingsläge)
@@ -69,6 +71,7 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   // Medan läget är öppet: ingen scroll bakom, Escape och bakåtknappen stänger, fokus in och ut.
   useEffect(() => {
     if (!open) return;
+    closing.current = false;
     const root = document.documentElement;
     const previousOverflow = root.style.overflow;
     root.style.overflow = "hidden";
@@ -97,9 +100,12 @@ export function CookingMode({ slug, title, baseServings, ingredients, steps }: P
   }, [open]);
 
   function close() {
+    if (closing.current) return;
     // Gå tillbaka förbi det egna historiksteget; popstate stänger sedan läget.
-    if (window.history.state?.lagningslage) window.history.back();
-    else setOpen(false);
+    if (window.history.state?.lagningslage) {
+      closing.current = true;
+      window.history.back();
+    } else setOpen(false);
   }
 
   const toggle = (list: "ingredients" | "steps", value: number) =>

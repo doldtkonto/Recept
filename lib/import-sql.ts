@@ -44,7 +44,7 @@ export function buildImportSql(recipes: ImportRecipe[]): string {
           sqlValue(r.imageKey ?? null),
         ].join(", ") +
         `) ON CONFLICT(slug) DO UPDATE SET title = excluded.title, description = excluded.description, servings = excluded.servings, minutes = excluded.minutes, difficulty = excluded.difficulty, ` +
-        `image_key = COALESCE(excluded.image_key, recipes.image_key), updated_at = datetime('now');`,
+        `image_key = COALESCE(excluded.image_key, recipes.image_key), updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now');`,
     );
 
     out.push(`DELETE FROM ingredients WHERE recipe_id = ${recipeId};`);

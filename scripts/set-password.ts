@@ -5,7 +5,7 @@
 // Lösenordet skrivs dolt och sparas ENDAST som hash i .dev.vars (som inte checkas in).
 // Skapar också SESSION_SECRET om den saknas. Produktion ställs in separat vid deploy.
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashPassword } from "../lib/auth.ts";
@@ -71,6 +71,8 @@ const set = (name: string, value: string) => {
 set("PASSWORD_HASH", hash);
 if (!get("SESSION_SECRET")) set("SESSION_SECRET", randomBytes(32).toString("base64url"));
 writeFileSync(devVars, lines.join("\n") + "\n", { mode: 0o600 });
+// mode gäller bara när filen skapas – en befintlig fil får strikta behörigheter här.
+chmodSync(devVars, 0o600);
 
 console.log("✓ Lösenordet är sparat som hash i .dev.vars.");
 console.log("  Starta om utvecklingsservern (npm run dev) om den är igång.");

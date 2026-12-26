@@ -59,6 +59,13 @@ describe("buildImportSql", () => {
     expect(count("recipe_categories")).toBe(1);
   });
 
+  it("ny version med millisekunder vid uppdatering (som admin-formuläret)", () => {
+    db.exec(buildImportSql([lasagne]));
+    db.exec(buildImportSql([recipeSchema.parse({ ...lasagne, servings: 6 })]));
+    const { updated_at } = db.prepare("SELECT updated_at FROM recipes").get() as { updated_at: string };
+    expect(updated_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/);
+  });
+
   it("behåller bild vid ny import utan bild", () => {
     db.exec(buildImportSql([{ ...lasagne, imageKey: "recipes/lasagne-abc.png" }]));
     db.exec(buildImportSql([lasagne]));

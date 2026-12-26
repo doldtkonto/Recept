@@ -37,6 +37,12 @@ describe("recipeSchema", () => {
     expect(recipeSchema.parse({ ...minimal, slug: "Mormors Pannkakor" }).slug).toBe("mormors-pannkakor");
   });
 
+  it("nekar för lång slug (bildnyckeln skulle annars bli ogiltig)", () => {
+    const r = recipeSchema.safeParse({ ...minimal, slug: "a".repeat(121) });
+    expect(r.success).toBe(false);
+    expect(recipeSchema.safeParse({ ...minimal, slug: "a".repeat(120) }).success).toBe(true);
+  });
+
   it("ger begripliga fel på svenska", () => {
     const res = recipeSchema.safeParse({ title: "", servings: 0, ingredients: [{ quantity: -1, name: "" }], steps: [] });
     expect(res.success).toBe(false);

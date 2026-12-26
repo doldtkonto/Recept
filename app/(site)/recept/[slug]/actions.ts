@@ -37,8 +37,13 @@ export async function deleteRecipe(slug: string, version: string): Promise<{ err
       return { error: DELETE_CONFLICT_MESSAGE };
     }
   } else if (row.image_key) {
-    const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(row.image_key).first();
-    if (!used) await deleteImage(row.image_key);
+    // Receptet är redan borttaget: ett fel vid bildstädningen får inte visas som "inget ändrades".
+    try {
+      const used = await env.DB.prepare(`SELECT 1 FROM recipes WHERE image_key = ? LIMIT 1`).bind(row.image_key).first();
+      if (!used) await deleteImage(row.image_key);
+    } catch (e) {
+      console.error("Bilden kunde inte tas bort ur bildlagringen", row.image_key, e);
+    }
   }
   refresh(slug);
   redirect("/");

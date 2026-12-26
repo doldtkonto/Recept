@@ -270,6 +270,11 @@ Varje steg mot Cloudflare görs först efter uttryckligt beslut.
 Steg 1–5 är utförda (se nedan). Kokboken körs på
 **https://kokbok.doldakonton.workers.dev**. Steg 6–7 är inte utförda.
 
+> **Före nästa deploy:** `wrangler.jsonc` har nu `"workers_dev": false`, så
+> adressen ovan stängs av vid nästa `npm run deploy` och kokboken nås bara via
+> **https://recept.skyddas.se**. Kontrollera först i din egen webbläsare att den
+> adressen fungerar och att du kan logga in där – annars blir kokboken onåbar.
+
 ### 1. Logga in hos Cloudflare ✅ utfört
 
 ```bash
@@ -365,10 +370,10 @@ Gratisplanen tillåter en sådan regel, bara sökväg som villkor, räkning per 
 och perioden 10 sekunder. Inloggningen skickas alltid som POST till
 `/api/auth/login`, så regeln påverkar inget annat.
 
-**Obs:** zonens regler gäller bara `recept.skyddas.se`, inte
-`kokbok.doldakonton.workers.dev`. Så länge workers.dev är påslaget
-(`"workers_dev": true`) kan regeln kringgås via den adressen. Rekommendation:
-sätt `"workers_dev": false` när den egna domänen används fullt ut.
+**Obs:** zonens regler gäller bara `recept.skyddas.se`. Adressen
+`kokbok.doldakonton.workers.dev` är därför avstängd (`"workers_dev": false` i
+`wrangler.jsonc`, beslut 2026-12-26), så att regeln inte kan kringgås. Ändringen
+gäller från nästa deploy.
 
 Anropsbegränsningen i Workern (`ratelimits` i `wrangler.jsonc`, namnrymderna
 `1001` och `1002`) följer med vid nästa deploy och gäller båda adresserna. Den

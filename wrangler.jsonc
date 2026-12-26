@@ -8,8 +8,9 @@
   "routes": [
     { "pattern": "recept.skyddas.se", "custom_domain": true }
   ],
-  // kokbok.doldakonton.workers.dev behålls aktiv tills vidare (beslut 2026-12-21).
-  "workers_dev": true,
+  // kokbok.doldakonton.workers.dev är avstängd (beslut 2026-12-26): bara den egna domänen,
+  // där zonens regler (t.ex. gränsen för inloggningsförsök) gäller. Gäller från nästa deploy.
+  "workers_dev": false,
   "main": "vinext/server/fetch-handler",
   "assets": {
     "directory": "dist/client",

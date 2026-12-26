@@ -85,6 +85,20 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
   const [steps, setSteps] = useState<StepRow[]>(() => (initial.steps.length ? initial.steps : [""]).map((text) => ({ key: key(), text })));
 
   const [imagePreview, setImagePreview] = useState<string | null>(initial.imageUrl);
+  // Förhandsbilder från blob:-adresser håller filen i minnet tills de frigörs: frigör den
+  // föregående när bilden byts eller tas bort, och den sista när formuläret försvinner.
+  const lastBlobPreview = useRef<string | null>(null);
+  const showPreview = (url: string | null) => {
+    if (lastBlobPreview.current && lastBlobPreview.current !== url) URL.revokeObjectURL(lastBlobPreview.current);
+    lastBlobPreview.current = url?.startsWith("blob:") ? url : null;
+    setImagePreview(url);
+  };
+  useEffect(
+    () => () => {
+      if (lastBlobPreview.current) URL.revokeObjectURL(lastBlobPreview.current);
+    },
+    [],
+  );
   const [imageBlob, setImageBlob] = useState<Blob | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
@@ -137,7 +151,7 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
     }
     setErrors(({ image: _, ...rest }) => rest);
     setImageBlob(result.blob);
-    setImagePreview(result.previewUrl);
+    showPreview(result.previewUrl);
     setRemoveImage(false);
     setDirty(true);
   }
@@ -146,7 +160,7 @@ export function RecipeForm({ initial, allCategories }: { initial: RecipeFormInit
     imageChoice.current++; // en bild som fortfarande förbereds ska inte dyka upp efteråt
     setImageBusy(false);
     setImageBlob(null);
-    setImagePreview(null);
+    showPreview(null);
     setRemoveImage(Boolean(initial.imageUrl));
     setDirty(true);
   }
